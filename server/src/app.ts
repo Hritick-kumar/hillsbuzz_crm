@@ -80,8 +80,9 @@ const swaggerSpec = swaggerJsdoc({
 });
 app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
-// API v1 routes
+// API v1 routes (public routes before router-level authenticate middleware)
 app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/webhooks/whatsapp', whatsappWebhookRoutes);
 app.use('/api/v1', usersAndRolesRoutes);
 app.use('/api/v1/dashboard', dashboardRoutes);
 app.use('/api/v1/leads', leadsRoutes);
@@ -98,7 +99,6 @@ app.use('/api/v1/campaigns', marketingRoutes);
 app.use('/api/v1/documents', documentsRoutes);
 app.use('/api/v1/reports', reportsRoutes);
 app.use('/api/v1/system', systemRoutes);
-app.use('/api/v1/webhooks/whatsapp', whatsappWebhookRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
