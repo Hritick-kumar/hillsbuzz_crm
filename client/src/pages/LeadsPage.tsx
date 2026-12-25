@@ -1,0 +1,888 @@
+import React, { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Plus, Search, Download, Upload, LayoutGrid, List, ArrowRightCircle, MessageSquare, Trash2, Send } from 'lucide-react';
+import { api } from '@/api/client';
+import { Button } from '@/components/ui/button';
+import { Input, Select, Label, Textarea } from '@/components/ui/input';
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge, statusVariant } from '@/components/ui/badge';
+import { Modal } from '@/components/ui/modal';
+import { EmptyState } from '@/components/ui/empty-state';
+import { formatINR, formatDateIN } from '@/lib/utils';
+import { toast } from 'sonner';
+
+const LEAD_STATUSES = ['New', 'Contacted', 'Qualified', 'Proposal Sent', 'Negotiation', 'Won', 'Lost', 'Not Interested'];
+const LEAD_SOURCES = ['Website', 'Google Business', 'LinkedIn', 'Facebook', 'Instagram', 'WhatsApp', 'Cold Email', 'Referral', 'Freelancing Platforms', 'Other'];
+const SERVICES = ['Website Development', 'Web Application Development', 'Mobile Application Development', 'Custom Software Development', 'E-commerce Development', 'UI/UX Design', 'Backend and API Development', 'AI and Automation Solutions', 'IT Consulting', 'Website Maintenance and Technical Support'];
+
+interface LeadRecord {
+  _id: string;
+  leadId: string;
+  personName: string;
+  companyName?: string;
+  email?: string;
+  phone: string;
+  whatsapp?: string;
+  country: string;
+  city?: string;
+  requiredService: string;
+  estimatedBudget: number;
+  source: string;
+  priority: 'Low' | 'Medium' | 'High' | 'Urgent';
+  status: string;
+  nextFollowUpDate?: string;
+  assignedTo?: { _id: string; fullName: string };
+  convertedClient?: string;
+}
+
+export const LeadsPage: React.FC = () => {
+  const qc = useQueryClient();
+  const [view, setView] = useState<'table' | 'kanban'>('table');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingLead, setEditingLead] = useState<LeadRecord | null>(null);
+  const [noteModalLead, setNoteModalLead] = useState<LeadRecord | null>(null);
+  const [noteText, setNoteText] = useState('');
+  const [waLead, setWaLead] = useState<LeadRecord | null>(null);
+  const [waForm, setWaForm] = useState({
+    mode: 'template' as 'template' | 'text',
+    templateName: 'hillsbuzz_pharmacy_hi',
+    languageCode: 'hi',
+    bodyParam1: '',
+    bodyParam2: '',
+    textBody: '',
+  });
+  const [importOpen, setImportOpen] = useState(false);
+  const [importFileName, setImportFileName] = useState('');
+  const [parsingFile, setParsingFile] = useState(false);
+  const [skipDuplicates, setSkipDuplicates] = useState(true);
+  const [parsedLeads, setParsedLeads] = useState<
+    Array<{
+      personName: string;
+      companyName?: string;
+      email?: string;
+      phone: string;
+      requiredService: string;
+      estimatedBudget: number;
+      source: string;
+      priority: 'Low' | 'Medium' | 'High' | 'Urgent';
+      whatsapp?: string;
+  country: string;
+      city?: string;
+      notes?: string;
+      isDuplicate?: boolean;
+      duplicateReason?: string;
+    }>
+  >([]);
+
+  const [form, setForm] = useState({
+    personName: '',
+    companyName: '',
+    email: '',
+    phone: '',
+    country: 'India',
+    city: '',
+    requiredService: SERVICES[0],
+    estimatedBudget: 0,
+    source: 'Website',
+    priority: 'Medium',
+    status: 'New',
+    assignedTo: '',
+    nextFollowUpDate: '',
+  });
+
+  const { data: leadsResp, isLoading } = useQuery({
+    queryKey: ['leads', search, statusFilter, sourceFilter],
+    queryFn: async () => {
+      const p = new URLSearchParams();
+      if (search) p.set('search', search);
+      if (statusFilter) p.set('status', statusFilter);
+      if (sourceFilter) p.set('source', sourceFilter);
+      p.set('limit', '100');
+      return (await api.get(`/leads?${p.toString()}`)).data;
+    },
+  });
+
+  const { data: employees } = useQuery({
+    queryKey: ['employees-mini'],
+    queryFn: async () => (await api.get('/hr/employees?limit=100')).data.data,
+  });
+
+  const { data: waStatus } = useQuery({
+    queryKey: ['whatsapp-status'],
+    queryFn: async () => (await api.get('/leads/whatsapp-status')).data.data as { configured: boolean },
+  });
+
+  const { data: waMessages } = useQuery({
+    queryKey: ['lead-wa-messages', waLead?._id],
+    queryFn: async () =>
+      (await api.get(`/leads/${waLead?._id}/whatsapp-messages`)).data.data as Array<{
+        _id: string;
+        direction: 'inbound' | 'outbound';
+        body: string;
+        status: string;
+        createdAt: string;
+      }>,
+    enabled: Boolean(waLead?._id),
+    refetchInterval: waLead ? 5000 : false,
+  });
+
+  const sendWhatsAppMutation = useMutation({
+    mutationFn: () =>
+      api.post(`/leads/${waLead?._id}/send-whatsapp`, {
+        mode: waForm.mode,
+        templateName: waForm.templateName,
+        languageCode: waForm.languageCode,
+        bodyParams: [waForm.bodyParam1.trim(), waForm.bodyParam2.trim()].filter(Boolean),
+        textBody: waForm.textBody,
+      }),
+    onSuccess: (res) => {
+      const payload = res.data.data;
+      qc.invalidateQueries({ queryKey: ['lead-wa-messages', waLead?._id] });
+      if (payload.sent) {
+        toast.success(res.data.message);
+        qc.invalidateQueries({ queryKey: ['leads'] });
+      } else {
+        toast.warning(res.data.message);
+      }
+    },
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Failed to send WhatsApp message';
+      toast.error(msg);
+    },
+  });
+
+  const openWhatsAppModal = (lead: LeadRecord) => {
+    setWaLead(lead);
+    setWaForm({
+      mode: 'template',
+      templateName: 'hillsbuzz_pharmacy_hi',
+      languageCode: 'hi',
+      bodyParam1: '',
+      bodyParam2: '',
+      textBody: `Hello Sir/Ma'am,\n\nमैं Amit, HillsBuzz Technologies Pvt. Ltd. से हूँ।\n\nUP FSDA के नए दिशा-निर्देशों को ध्यान में रखते हुए, हमने मेडिकल स्टोर एवं फार्मेसी संचालकों के लिए एक विशेष ऑनलाइन प्लेटफॉर्म तैयार किया है, जहाँ आप आसानी से और किफायती कीमत पर अपने मेडिकल स्टोर की वेबसाइट बनवा सकते हैं।\n\nइसके माध्यम से आपके मेडिकल स्टोर की जानकारी, संपर्क नंबर, पता और अन्य आवश्यक विवरण ऑनलाइन उपलब्ध हो सकेंगे।\n\n🌐 अधिक जानकारी एवं वेबसाइट बनवाने के लिए:\nhttps://www.hillsbuzz.com/pharmacy\n\nयदि आपके मेडिकल स्टोर की अभी तक वेबसाइट नहीं है, तो हम इसमें आपकी पूरी सहायता कर सकते हैं।\n\nधन्यवाद!\nTeam HillsBuzz`,
+    });
+  };
+
+  const saveMutation = useMutation({
+    mutationFn: async (payload: typeof form) => {
+      if (editingLead) {
+        return api.put(`/leads/${editingLead._id}`, payload);
+      }
+      return api.post('/leads', payload);
+    },
+    onSuccess: () => {
+      toast.success(editingLead ? 'Lead updated' : 'Lead created');
+      setModalOpen(false);
+      setEditingLead(null);
+      qc.invalidateQueries({ queryKey: ['leads'] });
+    },
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Failed to save lead';
+      toast.error(msg);
+    },
+  });
+
+  const convertMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/leads/${id}/convert`, {}),
+    onSuccess: () => {
+      toast.success('Lead converted to Client and Deal!');
+      qc.invalidateQueries({ queryKey: ['leads'] });
+      qc.invalidateQueries({ queryKey: ['clients'] });
+      qc.invalidateQueries({ queryKey: ['deals'] });
+    },
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Conversion failed';
+      toast.error(msg);
+    },
+  });
+
+  const addNoteMutation = useMutation({
+    mutationFn: ({ id, content }: { id: string; content: string }) => api.post(`/leads/${id}/notes`, { content }),
+    onSuccess: () => {
+      toast.success('Note added');
+      setNoteText('');
+      setNoteModalLead(null);
+      qc.invalidateQueries({ queryKey: ['leads'] });
+    },
+  });
+
+  const handleOpenCreate = () => {
+    setEditingLead(null);
+    setForm({
+      personName: '',
+      companyName: '',
+      email: '',
+      phone: '',
+      country: 'India',
+      city: '',
+      requiredService: SERVICES[0],
+      estimatedBudget: 0,
+      source: 'Website',
+      priority: 'Medium',
+      status: 'New',
+      assignedTo: '',
+      nextFollowUpDate: '',
+    });
+    setModalOpen(true);
+  };
+
+  const handleOpenEdit = (lead: LeadRecord) => {
+    setEditingLead(lead);
+    setForm({
+      personName: lead.personName,
+      companyName: lead.companyName || '',
+      email: lead.email || '',
+      phone: lead.phone,
+      country: lead.country || 'India',
+      city: lead.city || '',
+      requiredService: lead.requiredService,
+      estimatedBudget: lead.estimatedBudget || 0,
+      source: lead.source,
+      priority: lead.priority,
+      status: lead.status,
+      assignedTo: lead.assignedTo?._id || '',
+      nextFollowUpDate: lead.nextFollowUpDate ? lead.nextFollowUpDate.slice(0, 10) : '',
+    });
+    setModalOpen(true);
+  };
+
+  const handleExport = async () => {
+    const res = await api.get('/leads/export', { responseType: 'blob' });
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'hillsbuzz-leads.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setParsingFile(true);
+    setImportFileName(file.name);
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const res = await api.post('/leads/parse-import', fd);
+      setParsedLeads(res.data.data.rows || []);
+      toast.success(res.data.message);
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Could not read file';
+      toast.error(msg);
+      setParsedLeads([]);
+    } finally {
+      setParsingFile(false);
+      e.target.value = '';
+    }
+  };
+
+  const confirmImportMutation = useMutation({
+    mutationFn: () => api.post('/leads/import', { leads: parsedLeads, skipDuplicates }),
+    onSuccess: (res) => {
+      toast.success(res.data.message);
+      setImportOpen(false);
+      setParsedLeads([]);
+      setImportFileName('');
+      qc.invalidateQueries({ queryKey: ['leads'] });
+    },
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Import failed';
+      toast.error(msg);
+    },
+  });
+
+  const leads: LeadRecord[] = leadsResp?.data || [];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Lead Management</h1>
+          <p className="text-sm text-muted-foreground">Capture, qualify, and convert prospects into clients</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border bg-card p-0.5">
+            <button
+              onClick={() => setView('table')}
+              className={`px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1 ${view === 'table' ? 'bg-primary text-primary-foreground' : ''}`}
+            >
+              <List className="h-3.5 w-3.5" /> Table
+            </button>
+            <button
+              onClick={() => setView('kanban')}
+              className={`px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1 ${view === 'kanban' ? 'bg-primary text-primary-foreground' : ''}`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" /> Kanban
+            </button>
+          </div>
+          <Button variant="outline" size="sm" onClick={handleExport}>
+            <Download className="h-3.5 w-3.5 mr-1" /> Export CSV
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => { setParsedLeads([]); setImportFileName(''); setImportOpen(true); }}>
+            <Upload className="h-3.5 w-3.5 mr-1" /> Import File
+          </Button>
+          <Button size="sm" onClick={handleOpenCreate}>
+            <Plus className="h-4 w-4 mr-1" /> Add Lead
+          </Button>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <Card>
+        <CardContent className="p-4 flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="h-4 w-4 absolute left-3 top-2.5 text-muted-foreground" />
+            <Input
+              className="pl-9"
+              placeholder="Search by name, company, email, phone, or ID..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <Select className="w-40" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">All Statuses</option>
+            {LEAD_STATUSES.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </Select>
+          <Select className="w-44" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)}>
+            <option value="">All Sources</option>
+            {LEAD_SOURCES.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </Select>
+        </CardContent>
+      </Card>
+
+      {/* Content */}
+      {isLoading ? (
+        <div className="h-64 rounded-xl border bg-card animate-pulse" />
+      ) : leads.length === 0 ? (
+        <EmptyState
+          title="No leads found"
+          description="Create your first lead or adjust search filters."
+          action={<Button onClick={handleOpenCreate}>Add Lead</Button>}
+        />
+      ) : view === 'table' ? (
+        <Card>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 text-left">Lead</th>
+                  <th className="px-4 py-3 text-left">Contact</th>
+                  <th className="px-4 py-3 text-left">Service & Budget</th>
+                  <th className="px-4 py-3 text-left">Source</th>
+                  <th className="px-4 py-3 text-left">Status</th>
+                  <th className="px-4 py-3 text-left">Follow-up</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {leads.map((l) => (
+                  <tr key={l._id} className="hover:bg-muted/20">
+                    <td className="px-4 py-3">
+                      <p className="font-medium">{l.personName}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {l.leadId} {l.companyName ? `• ${l.companyName}` : ''}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      <p>{l.phone}</p>
+                      <p className="text-muted-foreground">{l.email || '-'}</p>
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      <p className="font-medium">{l.requiredService}</p>
+                      <p className="text-muted-foreground">{formatINR(l.estimatedBudget)}</p>
+                    </td>
+                    <td className="px-4 py-3 text-xs">{l.source}</td>
+                    <td className="px-4 py-3">
+                      <Badge variant={statusVariant(l.status)}>{l.status}</Badge>
+                    </td>
+                    <td className="px-4 py-3 text-xs">{formatDateIN(l.nextFollowUpDate)}</td>
+                    <td className="px-4 py-3 text-right space-x-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openWhatsAppModal(l)}
+                        title="Send WhatsApp via Business API"
+                        className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => setNoteModalLead(l)} title="Add note">
+                        <MessageSquare className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => handleOpenEdit(l)}>
+                        Edit
+                      </Button>
+                      {!l.convertedClient && l.status !== 'Lost' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => convertMutation.mutate(l._id)}
+                          disabled={convertMutation.isPending}
+                        >
+                          <ArrowRightCircle className="h-3.5 w-3.5 mr-1" /> Convert
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : (
+        <div className="flex gap-4 overflow-x-auto pb-4">
+          {LEAD_STATUSES.slice(0, 6).map((st) => {
+            const colLeads = leads.filter((l) => l.status === st);
+            return (
+              <div key={st} className="w-72 shrink-0 rounded-xl border bg-muted/30 p-3 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase">{st}</span>
+                  <Badge variant="secondary">{colLeads.length}</Badge>
+                </div>
+                <div className="space-y-2">
+                  {colLeads.map((l) => (
+                    <Card key={l._id} className="p-3 cursor-pointer hover:border-primary" onClick={() => handleOpenEdit(l)}>
+                      <p className="font-medium text-sm">{l.personName}</p>
+                      <p className="text-xs text-muted-foreground">{l.companyName || l.phone}</p>
+                      <div className="flex items-center justify-between mt-2 text-xs">
+                        <span className="font-semibold text-primary">{formatINR(l.estimatedBudget)}</span>
+                        <Badge variant={statusVariant(l.priority)}>{l.priority}</Badge>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Add/Edit Lead Modal */}
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingLead ? `Edit Lead (${editingLead.leadId})` : 'Add New Lead'}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveMutation.mutate(form);
+          }}
+          className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+        >
+          <div className="space-y-1">
+            <Label>Person Name *</Label>
+            <Input required value={form.personName} onChange={(e) => setForm({ ...form, personName: e.target.value })} />
+          </div>
+          <div className="space-y-1">
+            <Label>Company Name</Label>
+            <Input value={form.companyName} onChange={(e) => setForm({ ...form, companyName: e.target.value })} />
+          </div>
+          <div className="space-y-1">
+            <Label>Phone *</Label>
+            <Input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+          </div>
+          <div className="space-y-1">
+            <Label>Email</Label>
+            <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          </div>
+          <div className="space-y-1">
+            <Label>Required Service *</Label>
+            <Select value={form.requiredService} onChange={(e) => setForm({ ...form, requiredService: e.target.value })}>
+              {SERVICES.map((s) => <option key={s} value={s}>{s}</option>)}
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label>Estimated Budget (INR)</Label>
+            <Input type="number" min={0} value={form.estimatedBudget} onChange={(e) => setForm({ ...form, estimatedBudget: Number(e.target.value) })} />
+          </div>
+          <div className="space-y-1">
+            <Label>Source</Label>
+            <Select value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })}>
+              {LEAD_SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label>Status</Label>
+            <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+              {LEAD_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label>Priority</Label>
+            <Select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
+              {['Low', 'Medium', 'High', 'Urgent'].map((p) => <option key={p} value={p}>{p}</option>)}
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label>Assigned Sales Employee</Label>
+            <Select value={form.assignedTo} onChange={(e) => setForm({ ...form, assignedTo: e.target.value })}>
+              <option value="">Unassigned</option>
+              {(employees || []).map((emp: { _id: string; fullName: string }) => (
+                <option key={emp._id} value={emp._id}>{emp.fullName}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label>Country</Label>
+            <Input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} />
+          </div>
+          <div className="space-y-1">
+            <Label>Next Follow-up Date</Label>
+            <Input type="date" value={form.nextFollowUpDate} onChange={(e) => setForm({ ...form, nextFollowUpDate: e.target.value })} />
+          </div>
+          <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={saveMutation.isPending}>
+              {saveMutation.isPending ? 'Saving...' : 'Save Lead'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Add Note Modal */}
+      <Modal
+        open={Boolean(noteModalLead)}
+        onClose={() => setNoteModalLead(null)}
+        title={`Add Note — ${noteModalLead?.personName}`}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (noteModalLead && noteText.trim()) {
+              addNoteMutation.mutate({ id: noteModalLead._id, content: noteText });
+            }
+          }}
+          className="space-y-4"
+        >
+          <Input
+            required
+            placeholder="Enter call summary or follow-up note..."
+            value={noteText}
+            onChange={(e) => setNoteText(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setNoteModalLead(null)}>Cancel</Button>
+            <Button type="submit">Add Note</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Smart Lead File Import & Converter Modal */}
+      <Modal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title="Import & Convert Lead File"
+        description="Upload any CSV, Excel (.xlsx/.xls), TSV, JSON, or TXT file. We will read it and let you review before converting into CRM leads."
+        maxWidth="max-w-5xl"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed p-4 bg-muted/20">
+            <div>
+              <p className="text-sm font-medium">
+                {importFileName ? `Loaded: ${importFileName}` : 'Choose a file to parse leads'}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Supports .csv, .xlsx, .xls, .tsv, .json, and .txt (key-value or contact lines)
+              </p>
+            </div>
+            <label className="cursor-pointer inline-flex items-center justify-center h-9 rounded-md px-4 text-xs font-medium bg-primary text-primary-foreground hover:bg-primary/90">
+              <Upload className="h-3.5 w-3.5 mr-1.5" />
+              {parsingFile ? 'Reading File...' : 'Choose File'}
+              <input
+                type="file"
+                accept=".csv,.xlsx,.xls,.tsv,.json,.txt"
+                className="hidden"
+                onChange={handleImportFileSelect}
+                disabled={parsingFile}
+              />
+            </label>
+          </div>
+
+          {parsedLeads.length > 0 && (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-medium">
+                  Parsed {parsedLeads.length} lead(s) — edit any field below before importing:
+                </span>
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={skipDuplicates}
+                    onChange={(e) => setSkipDuplicates(e.target.checked)}
+                  />
+                  <span>Skip existing duplicates</span>
+                </label>
+              </div>
+
+              <div className="max-h-80 overflow-auto border rounded-lg">
+                <table className="w-full text-xs">
+                  <thead className="bg-muted/50 border-b sticky top-0">
+                    <tr>
+                      <th className="px-2 py-2 text-left">Name</th>
+                      <th className="px-2 py-2 text-left">Company</th>
+                      <th className="px-2 py-2 text-left">Phone</th>
+                      <th className="px-2 py-2 text-left">Email</th>
+                      <th className="px-2 py-2 text-left">Service</th>
+                      <th className="px-2 py-2 text-left">Budget</th>
+                      <th className="px-2 py-2 text-left">Status</th>
+                      <th className="px-2 py-2 text-right">Remove</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {parsedLeads.map((row, idx) => (
+                      <tr key={idx} className={row.isDuplicate ? 'bg-amber-500/10' : ''}>
+                        <td className="p-1.5">
+                          <Input
+                            className="h-7 text-xs"
+                            value={row.personName}
+                            onChange={(e) => {
+                              const next = [...parsedLeads];
+                              next[idx].personName = e.target.value;
+                              setParsedLeads(next);
+                            }}
+                          />
+                        </td>
+                        <td className="p-1.5">
+                          <Input
+                            className="h-7 text-xs"
+                            value={row.companyName || ''}
+                            onChange={(e) => {
+                              const next = [...parsedLeads];
+                              next[idx].companyName = e.target.value;
+                              setParsedLeads(next);
+                            }}
+                          />
+                        </td>
+                        <td className="p-1.5">
+                          <Input
+                            className="h-7 text-xs"
+                            value={row.phone}
+                            onChange={(e) => {
+                              const next = [...parsedLeads];
+                              next[idx].phone = e.target.value;
+                              setParsedLeads(next);
+                            }}
+                          />
+                        </td>
+                        <td className="p-1.5">
+                          <Input
+                            className="h-7 text-xs"
+                            value={row.email || ''}
+                            onChange={(e) => {
+                              const next = [...parsedLeads];
+                              next[idx].email = e.target.value;
+                              setParsedLeads(next);
+                            }}
+                          />
+                        </td>
+                        <td className="p-1.5">
+                          <Select
+                            className="h-7 text-xs"
+                            value={row.requiredService}
+                            onChange={(e) => {
+                              const next = [...parsedLeads];
+                              next[idx].requiredService = e.target.value;
+                              setParsedLeads(next);
+                            }}
+                          >
+                            {SERVICES.map((s) => (
+                              <option key={s} value={s}>{s}</option>
+                            ))}
+                          </Select>
+                        </td>
+                        <td className="p-1.5">
+                          <Input
+                            type="number"
+                            className="h-7 text-xs w-24"
+                            value={row.estimatedBudget}
+                            onChange={(e) => {
+                              const next = [...parsedLeads];
+                              next[idx].estimatedBudget = Number(e.target.value);
+                              setParsedLeads(next);
+                            }}
+                          />
+                        </td>
+                        <td className="p-1.5">
+                          {row.isDuplicate ? (
+                            <Badge variant="warning" title={row.duplicateReason}>Duplicate</Badge>
+                          ) : (
+                            <Badge variant="success">Ready</Badge>
+                          )}
+                        </td>
+                        <td className="p-1.5 text-right">
+                          <button
+                            type="button"
+                            className="text-destructive p-1 hover:bg-destructive/10 rounded"
+                            onClick={() => setParsedLeads(parsedLeads.filter((_, i) => i !== idx))}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setImportOpen(false)}>Cancel</Button>
+                <Button
+                  type="button"
+                  disabled={confirmImportMutation.isPending}
+                  onClick={() => confirmImportMutation.mutate()}
+                >
+                  {confirmImportMutation.isPending
+                    ? 'Importing...'
+                    : `Convert & Import ${parsedLeads.length} Lead(s)`}
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      </Modal>
+
+      {/* Official WhatsApp Business Cloud API Outreach Modal */}
+      <Modal
+        open={Boolean(waLead)}
+        onClose={() => setWaLead(null)}
+        title={`WhatsApp Business API — ${waLead?.personName}`}
+        description="Sends via Meta's official WhatsApp Business Cloud API (never uses your personal WhatsApp)."
+      >
+        {waLead && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendWhatsAppMutation.mutate();
+            }}
+            className="space-y-4"
+          >
+            <div className="flex items-center justify-between rounded-lg border p-3 bg-muted/30 text-xs">
+              <div>
+                <p className="text-muted-foreground">Recipient Number</p>
+                <p className="font-semibold text-sm">{waLead.whatsapp || waLead.phone || 'No number'}</p>
+              </div>
+              <Badge variant={waStatus?.configured ? 'success' : 'warning'}>
+                {waStatus?.configured ? 'Business API Connected' : 'API Disconnected'}
+              </Badge>
+            </div>
+
+            {!waStatus?.configured && (
+              <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
+                Meta WhatsApp Business Cloud API credentials are not configured yet. Add{' '}
+                <code>WHATSAPP_ACCESS_TOKEN</code> and <code>WHATSAPP_PHONE_NUMBER_ID</code> in{' '}
+                <code>server/.env</code> to send live messages.
+              </div>
+            )}
+
+            {/* 2-Way Conversation Thread */}
+            <div className="rounded-lg border bg-background p-3 max-h-48 overflow-y-auto space-y-2">
+              <p className="text-[11px] font-semibold text-muted-foreground uppercase">
+                Conversation History
+              </p>
+              {!waMessages || waMessages.length === 0 ? (
+                <p className="text-xs text-muted-foreground py-3 text-center">
+                  No WhatsApp messages yet with this lead.
+                </p>
+              ) : (
+                waMessages.map((m) => (
+                  <div
+                    key={m._id}
+                    className={`flex flex-col max-w-[85%] rounded-lg px-3 py-2 text-xs ${
+                      m.direction === 'outbound'
+                        ? 'ml-auto bg-primary/10 text-foreground'
+                        : 'mr-auto bg-muted text-foreground'
+                    }`}
+                  >
+                    <p>{m.body}</p>
+                    <div className="flex items-center justify-between gap-2 mt-1 text-[10px] text-muted-foreground">
+                      <span>{m.direction === 'outbound' ? 'You' : waLead.personName}</span>
+                      <span>
+                        {formatDateIN(m.createdAt)} • {m.status}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <Label>Message Type</Label>
+              <Select
+                value={waForm.mode}
+                onChange={(e) => setWaForm({ ...waForm, mode: e.target.value as 'template' | 'text' })}
+              >
+                <option value="template">Approved Meta Template (Recommended for 1st Outreach / Anti-Ban)</option>
+                <option value="text">Session Text Message (Only within 24h reply window)</option>
+              </Select>
+            </div>
+
+            {waForm.mode === 'template' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label>Template Name *</Label>
+                  <Input
+                    required
+                    value={waForm.templateName}
+                    onChange={(e) => setWaForm({ ...waForm, templateName: e.target.value })}
+                    placeholder="e.g. hillsbuzz_lead_outreach or hello_world"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label>Language Code</Label>
+                  <Input
+                    value={waForm.languageCode}
+                    onChange={(e) => setWaForm({ ...waForm, languageCode: e.target.value })}
+                    placeholder="en or en_US"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label>Param {'{{1}}'} (Lead / Business Name)</Label>
+                  <Input
+                    value={waForm.bodyParam1}
+                    onChange={(e) => setWaForm({ ...waForm, bodyParam1: e.target.value })}
+                    placeholder="Lead / Business Name"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label>Param {'{{2}}'} (Service)</Label>
+                  <Input
+                    value={waForm.bodyParam2}
+                    onChange={(e) => setWaForm({ ...waForm, bodyParam2: e.target.value })}
+                    placeholder="Website Development"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <Label>Message Text *</Label>
+                <Textarea
+                  required
+                  rows={4}
+                  value={waForm.textBody}
+                  onChange={(e) => setWaForm({ ...waForm, textBody: e.target.value })}
+                />
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setWaLead(null)}>Cancel</Button>
+              <Button type="submit" disabled={sendWhatsAppMutation.isPending}>
+                <Send className="h-3.5 w-3.5 mr-1.5" />
+                {sendWhatsAppMutation.isPending ? 'Sending...' : 'Send via Business API'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+    </div>
+  );
+};
