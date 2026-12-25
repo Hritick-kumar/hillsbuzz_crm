@@ -344,13 +344,13 @@ export const LeadsPage: React.FC = () => {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <Select className="w-40" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <Select className="w-full sm:w-40" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="">All Statuses</option>
             {LEAD_STATUSES.map((s) => (
               <option key={s} value={s}>{s}</option>
             ))}
           </Select>
-          <Select className="w-44" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)}>
+          <Select className="w-full sm:w-44" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)}>
             <option value="">All Sources</option>
             {LEAD_SOURCES.map((s) => (
               <option key={s} value={s}>{s}</option>
@@ -369,8 +369,58 @@ export const LeadsPage: React.FC = () => {
           action={<Button onClick={handleOpenCreate}>Add Lead</Button>}
         />
       ) : view === 'table' ? (
-        <Card>
-          <div className="overflow-x-auto">
+        <>
+          {/* Mobile Card List (No horizontal scroll needed on phones) */}
+          <div className="space-y-3 md:hidden">
+            {leads.map((l) => (
+              <Card key={l._id} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sm truncate">{l.personName}</p>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {l.leadId} {l.companyName ? `• ${l.companyName}` : ''}
+                    </p>
+                  </div>
+                  <Badge variant={statusVariant(l.status)}>{l.status}</Badge>
+                </div>
+                <div className="text-xs space-y-0.5 text-muted-foreground">
+                  <p className="text-foreground font-medium">{l.phone}</p>
+                  {l.email && <p className="truncate">{l.email}</p>}
+                  <p>{l.requiredService} • {formatINR(l.estimatedBudget)}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openWhatsAppModal(l)}
+                    className="text-emerald-600 border-emerald-500/30 hover:bg-emerald-500/10 flex-1"
+                  >
+                    <Send className="h-3.5 w-3.5 mr-1" /> WhatsApp
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => setNoteModalLead(l)}>
+                    <MessageSquare className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => handleOpenEdit(l)}>
+                    Edit
+                  </Button>
+                  {!l.convertedClient && l.status !== 'Lost' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => convertMutation.mutate(l._id)}
+                      disabled={convertMutation.isPending}
+                    >
+                      <ArrowRightCircle className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                </div>
+              </Card>
+            ))}
+          </div>
+
+          {/* Desktop / Tablet Table */}
+          <Card className="hidden md:block">
+            <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
                 <tr>
@@ -405,7 +455,7 @@ export const LeadsPage: React.FC = () => {
                       <Badge variant={statusVariant(l.status)}>{l.status}</Badge>
                     </td>
                     <td className="px-4 py-3 text-xs">{formatDateIN(l.nextFollowUpDate)}</td>
-                    <td className="px-4 py-3 text-right space-x-1">
+                    <td className="px-4 py-3 text-right space-x-1 whitespace-nowrap">
                       <Button
                         variant="ghost"
                         size="sm"
@@ -438,6 +488,7 @@ export const LeadsPage: React.FC = () => {
             </table>
           </div>
         </Card>
+        </>
       ) : (
         <div className="flex gap-4 overflow-x-auto pb-4">
           {LEAD_STATUSES.slice(0, 6).map((st) => {

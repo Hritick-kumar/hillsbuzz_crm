@@ -190,10 +190,10 @@ export const AppLayout: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Navigation */}
-        <header className="sticky top-0 z-30 h-14 border-b bg-card/95 backdrop-blur px-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 h-14 border-b bg-card/95 backdrop-blur px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <button
-              className="lg:hidden p-1.5 rounded-md border hover:bg-accent"
+              className="lg:hidden p-1.5 rounded-md border hover:bg-accent shrink-0"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open menu"
             >
@@ -202,10 +202,10 @@ export const AppLayout: React.FC = () => {
 
             <button
               onClick={() => setSearchOpen(true)}
-              className="flex items-center gap-2 h-9 px-3 rounded-lg border bg-background text-sm text-muted-foreground hover:text-foreground w-48 sm:w-72"
+              className="flex items-center gap-2 h-9 px-2.5 sm:px-3 rounded-lg border bg-background text-xs sm:text-sm text-muted-foreground hover:text-foreground flex-1 max-w-[190px] sm:max-w-xs sm:w-72"
             >
               <Search className="h-4 w-4 shrink-0" />
-              <span className="truncate">Global search...</span>
+              <span className="truncate">Search...</span>
               <kbd className="ml-auto hidden sm:inline-block rounded border bg-muted px-1.5 py-0.5 text-[10px]">
                 Ctrl K
               </kbd>
