@@ -1,5 +1,27 @@
 import { Request, Response, NextFunction } from 'express';
 
+const OPTIONAL_REF_OR_DATE_KEYS = new Set([
+  'assignedTo',
+  'campaign',
+  'client',
+  'lead',
+  'deal',
+  'project',
+  'milestone',
+  'invoice',
+  'quotation',
+  'projectManager',
+  'reportingManager',
+  'accountManager',
+  'employee',
+  'approver',
+  'nextFollowUpDate',
+  'expectedClosingDate',
+  'deadline',
+  'endDate',
+  'email',
+]);
+
 const sanitizeValue = (val: unknown): unknown => {
   if (typeof val === 'string') {
     return val.trim();
@@ -14,7 +36,12 @@ const sanitizeValue = (val: unknown): unknown => {
       if (key.startsWith('$') || key.includes('.')) {
         continue;
       }
-      clean[key] = sanitizeValue(v);
+      const sanitized = sanitizeValue(v);
+      if (OPTIONAL_REF_OR_DATE_KEYS.has(key) && sanitized === '') {
+        clean[key] = undefined;
+      } else {
+        clean[key] = sanitized;
+      }
     }
     return clean;
   }
