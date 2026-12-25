@@ -223,10 +223,21 @@ export const processWhatsAppWebhook = async (body: Record<string, unknown>): Pro
       const value = (change.value as Record<string, unknown>) || {};
 
       // 1. Handle delivery/read statuses
-      const statuses = (value.statuses as Array<{ id: string; status: string }>) || [];
+      const statuses =
+        (value.statuses as Array<{
+          id: string;
+          status: string;
+          errors?: Array<{ code?: number; title?: string; message?: string }>;
+        }>) || [];
       for (const st of statuses) {
         if (['sent', 'delivered', 'read', 'failed'].includes(st.status)) {
-          await WhatsAppMessage.updateOne({ waMessageId: st.id }, { status: st.status });
+          const errDetail = st.errors?.[0]
+            ? `${st.errors[0].code ? `(${st.errors[0].code}) ` : ''}${st.errors[0].title || st.errors[0].message || ''}`
+            : undefined;
+          await WhatsAppMessage.updateOne(
+            { waMessageId: st.id },
+            { status: st.status, ...(errDetail ? { errorMessage: errDetail } : {}) }
+          );
         }
       }
 

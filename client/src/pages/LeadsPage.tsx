@@ -123,6 +123,7 @@ export const LeadsPage: React.FC = () => {
         direction: 'inbound' | 'outbound';
         body: string;
         status: string;
+        errorMessage?: string;
         createdAt: string;
       }>,
     enabled: Boolean(waLead?._id),
@@ -809,6 +810,9 @@ export const LeadsPage: React.FC = () => {
                         {formatDateIN(m.createdAt)} • {m.status}
                       </span>
                     </div>
+                    {m.errorMessage && (
+                      <p className="mt-1 text-[10px] text-destructive">{m.errorMessage}</p>
+                    )}
                   </div>
                 ))
               )}

@@ -9,6 +9,7 @@ export interface IWhatsAppMessage extends Document {
   templateName?: string;
   waMessageId?: string;
   status: 'sent' | 'delivered' | 'read' | 'failed' | 'received' | 'skipped';
+  errorMessage?: string;
   sentBy?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -28,6 +29,7 @@ const whatsAppMessageSchema = new Schema<IWhatsAppMessage>(
       enum: ['sent', 'delivered', 'read', 'failed', 'received', 'skipped'],
       default: 'sent',
     },
+    errorMessage: String,
     sentBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true }
