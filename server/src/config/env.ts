@@ -40,7 +40,10 @@ const envSchema = z.object({
   WHATSAPP_ACCESS_TOKEN: z.string().optional().default(''),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional().default(''),
   WHATSAPP_BUSINESS_ACCOUNT_ID: z.string().optional().default(''),
-  WHATSAPP_WEBHOOK_VERIFY_TOKEN: z.string().optional().default('hillsbuzz_wa_verify_2026'),
+  WHATSAPP_WEBHOOK_VERIFY_TOKEN: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || 'hillsbuzz_wa_verify_2026'),
   MSG91_AUTH_KEY: z.string().optional().default(''),
   MSG91_SENDER_ID: z.string().optional().default('HLBUZZ'),
   PAYMENT_GATEWAY_KEY: z.string().optional().default(''),

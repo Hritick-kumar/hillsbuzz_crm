@@ -287,4 +287,12 @@ describe('HillsBuzz CRM Integration API Suite', () => {
     expect(dash.body.data.businessOverview.totalRevenue).toBe(118000);
     expect(dash.body.data.businessOverview.totalClients).toBe(1);
   });
+
+  it('WhatsApp Webhook: verifies Meta hub.mode & hub.verify_token challenge', async () => {
+    const res = await request(app).get(
+      '/api/v1/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=hillsbuzz_wa_verify_2026&hub.challenge=98765'
+    );
+    expect(res.status).toBe(200);
+    expect(res.text).toBe('98765');
+  });
 });
