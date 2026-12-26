@@ -32,6 +32,7 @@ interface LeadRecord {
   priority: 'Low' | 'Medium' | 'High' | 'Urgent';
   status: string;
   nextFollowUpDate?: string;
+  createdAt?: string;
   assignedTo?: { _id: string; fullName: string };
   convertedClient?: string;
 }
@@ -54,10 +55,10 @@ export const LeadsPage: React.FC = () => {
   const [waLead, setWaLead] = useState<LeadRecord | null>(null);
   const [waForm, setWaForm] = useState({
     mode: 'template' as 'template' | 'text',
-    templateName: 'hillsbuzz_pharmacy_hi',
-    languageCode: 'hi',
+    templateName: 'hillsbuzz_pharmacy_update_en',
+    languageCode: 'en',
     bodyParam1: '',
-    bodyParam2: '',
+    bodyParam2: 'your store online listing',
     textBody: '',
   });
   const [importOpen, setImportOpen] = useState(false);
@@ -182,10 +183,13 @@ export const LeadsPage: React.FC = () => {
     setWaLead(lead);
     setWaForm({
       mode: 'template',
-      templateName: 'hillsbuzz_pharmacy_hi',
-      languageCode: 'hi',
-      bodyParam1: '',
-      bodyParam2: '',
+      templateName: 'hillsbuzz_pharmacy_update_en',
+      languageCode: 'en',
+      bodyParam1: lead.companyName || lead.personName || '',
+      bodyParam2:
+        lead.requiredService && lead.requiredService !== 'Website Development'
+          ? lead.requiredService
+          : 'your store online listing',
       textBody: `Hello Sir/Ma'am,\n\nमैं Amit, HillsBuzz Technologies Pvt. Ltd. से हूँ।\n\nUP FSDA के नए दिशा-निर्देशों को ध्यान में रखते हुए, हमने मेडिकल स्टोर एवं फार्मेसी संचालकों के लिए एक विशेष ऑनलाइन प्लेटफॉर्म तैयार किया है, जहाँ आप आसानी से और किफायती कीमत पर अपने मेडिकल स्टोर की वेबसाइट बनवा सकते हैं।\n\nइसके माध्यम से आपके मेडिकल स्टोर की जानकारी, संपर्क नंबर, पता और अन्य आवश्यक विवरण ऑनलाइन उपलब्ध हो सकेंगे।\n\n🌐 अधिक जानकारी एवं वेबसाइट बनवाने के लिए:\nhttps://www.hillsbuzz.com/pharmacy\n\nयदि आपके मेडिकल स्टोर की अभी तक वेबसाइट नहीं है, तो हम इसमें आपकी पूरी सहायता कर सकते हैं।\n\nधन्यवाद!\nTeam HillsBuzz`,
     });
   };
@@ -456,6 +460,7 @@ export const LeadsPage: React.FC = () => {
                   <p className="text-foreground font-medium">{l.phone}</p>
                   {l.email && <p className="truncate">{l.email}</p>}
                   <p>{l.requiredService} • {formatINR(l.estimatedBudget)}</p>
+                  <p>Added: {formatDateIN(l.createdAt)}{l.nextFollowUpDate ? ` • Follow-up: ${formatDateIN(l.nextFollowUpDate)}` : ''}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t">
                   <Button
@@ -509,6 +514,7 @@ export const LeadsPage: React.FC = () => {
                   <th className="px-4 py-3 text-left">Service & Budget</th>
                   <th className="px-4 py-3 text-left">Source</th>
                   <th className="px-4 py-3 text-left">Status</th>
+                  <th className="px-4 py-3 text-left">Added</th>
                   <th className="px-4 py-3 text-left">Follow-up</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
@@ -534,7 +540,8 @@ export const LeadsPage: React.FC = () => {
                     <td className="px-4 py-3">
                       <Badge variant={statusVariant(l.status)}>{l.status}</Badge>
                     </td>
-                    <td className="px-4 py-3 text-xs">{formatDateIN(l.nextFollowUpDate)}</td>
+                    <td className="px-4 py-3 text-xs whitespace-nowrap">{formatDateIN(l.createdAt)}</td>
+                    <td className="px-4 py-3 text-xs whitespace-nowrap">{formatDateIN(l.nextFollowUpDate)}</td>
                     <td className="px-4 py-3 text-right space-x-1 whitespace-nowrap">
                       <Button
                         variant="ghost"
@@ -627,6 +634,9 @@ export const LeadsPage: React.FC = () => {
                         <span className="font-semibold text-primary">{formatINR(l.estimatedBudget)}</span>
                         <Badge variant={statusVariant(l.priority)}>{l.priority}</Badge>
                       </div>
+                      {l.createdAt && (
+                        <p className="text-[11px] text-muted-foreground mt-1.5">Added: {formatDateIN(l.createdAt)}</p>
+                      )}
                     </Card>
                   ))}
                 </div>
@@ -1018,6 +1028,28 @@ export const LeadsPage: React.FC = () => {
                 </div>
                 <div className="space-y-1">
                   <Label>Param {'{{1}}'} (Lead / Business Name)</Label>
+                  <Select
+                    value={
+                      waForm.bodyParam1 === (waLead.companyName || waLead.personName)
+                        ? 'company'
+                        : waForm.bodyParam1 === waLead.personName
+                        ? 'person'
+                        : 'custom'
+                    }
+                    onChange={(e) => {
+                      if (e.target.value === 'company') {
+                        setWaForm({ ...waForm, bodyParam1: waLead.companyName || waLead.personName || '' });
+                      } else if (e.target.value === 'person') {
+                        setWaForm({ ...waForm, bodyParam1: waLead.personName || '' });
+                      }
+                    }}
+                  >
+                    <option value="company">Store / Company: {waLead.companyName || waLead.personName}</option>
+                    {waLead.companyName && waLead.companyName !== waLead.personName && (
+                      <option value="person">Person Name: {waLead.personName}</option>
+                    )}
+                    <option value="custom">Custom Value</option>
+                  </Select>
                   <Input
                     value={waForm.bodyParam1}
                     onChange={(e) => setWaForm({ ...waForm, bodyParam1: e.target.value })}
@@ -1025,11 +1057,35 @@ export const LeadsPage: React.FC = () => {
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label>Param {'{{2}}'} (Service)</Label>
+                  <Label>Param {'{{2}}'} (Topic / Service)</Label>
+                  <Select
+                    value={
+                      [
+                        'your store online listing',
+                        'setting up your store website',
+                        waLead.requiredService,
+                        'Website Development',
+                      ].includes(waForm.bodyParam2)
+                        ? waForm.bodyParam2
+                        : 'custom'
+                    }
+                    onChange={(e) => {
+                      if (e.target.value !== 'custom') {
+                        setWaForm({ ...waForm, bodyParam2: e.target.value });
+                      }
+                    }}
+                  >
+                    <option value="your store online listing">your store online listing</option>
+                    <option value="setting up your store website">setting up your store website</option>
+                    {waLead.requiredService && (
+                      <option value={waLead.requiredService}>Lead Service: {waLead.requiredService}</option>
+                    )}
+                    <option value="custom">Custom Value</option>
+                  </Select>
                   <Input
                     value={waForm.bodyParam2}
                     onChange={(e) => setWaForm({ ...waForm, bodyParam2: e.target.value })}
-                    placeholder="Website Development"
+                    placeholder="your store online listing"
                   />
                 </div>
               </div>
