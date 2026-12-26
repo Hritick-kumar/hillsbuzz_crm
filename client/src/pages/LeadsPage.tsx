@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Search, Download, Upload, LayoutGrid, List, ArrowRightCircle, MessageSquare, Trash2, Send } from 'lucide-react';
 import { api } from '@/api/client';
@@ -39,6 +40,7 @@ interface LeadRecord {
 
 export const LeadsPage: React.FC = () => {
   const qc = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { hasPermission } = useAuth();
   const [view, setView] = useState<'table' | 'kanban'>('table');
   const [page, setPage] = useState(1);
@@ -193,6 +195,37 @@ export const LeadsPage: React.FC = () => {
       textBody: `Hello Sir/Ma'am,\n\nमैं Amit, HillsBuzz Technologies Pvt. Ltd. से हूँ।\n\nUP FSDA के नए दिशा-निर्देशों को ध्यान में रखते हुए, हमने मेडिकल स्टोर एवं फार्मेसी संचालकों के लिए एक विशेष ऑनलाइन प्लेटफॉर्म तैयार किया है, जहाँ आप आसानी से और किफायती कीमत पर अपने मेडिकल स्टोर की वेबसाइट बनवा सकते हैं।\n\nइसके माध्यम से आपके मेडिकल स्टोर की जानकारी, संपर्क नंबर, पता और अन्य आवश्यक विवरण ऑनलाइन उपलब्ध हो सकेंगे।\n\n🌐 अधिक जानकारी एवं वेबसाइट बनवाने के लिए:\nhttps://www.hillsbuzz.com/pharmacy\n\nयदि आपके मेडिकल स्टोर की अभी तक वेबसाइट नहीं है, तो हम इसमें आपकी पूरी सहायता कर सकते हैं।\n\nधन्यवाद!\nTeam HillsBuzz`,
     });
   };
+
+  useEffect(() => {
+    const targetLeadId = searchParams.get('leadId');
+    const openMode = searchParams.get('open');
+    if (!targetLeadId) return;
+
+    let cancelled = false;
+    const openTargetLead = async () => {
+      try {
+        const res = await api.get(`/leads/${targetLeadId}`);
+        const leadData = (res.data.data?.lead || res.data.data) as LeadRecord | undefined;
+        if (!cancelled && leadData?._id) {
+          if (openMode === 'whatsapp') {
+            openWhatsAppModal(leadData);
+          } else {
+            handleOpenEdit(leadData);
+          }
+        }
+      } catch {
+        // Ignore if lead no longer exists
+      } finally {
+        if (!cancelled) {
+          setSearchParams({}, { replace: true });
+        }
+      }
+    };
+    void openTargetLead();
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, setSearchParams]);
 
   const saveMutation = useMutation({
     mutationFn: async (payload: typeof form) => {

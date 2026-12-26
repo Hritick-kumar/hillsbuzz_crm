@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Download, CheckCheck, Play, Upload, Eye } from 'lucide-react';
 import { api } from '@/api/client';
@@ -369,6 +370,7 @@ export const ReportsPage: React.FC = () => {
 
 // --- NOTIFICATIONS ---
 export const NotificationsPage: React.FC = () => {
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const { data } = useQuery({
     queryKey: ['notifications'],
@@ -392,15 +394,33 @@ export const NotificationsPage: React.FC = () => {
         <Button size="sm" variant="outline" onClick={() => markAllMut.mutate()}><CheckCheck className="h-4 w-4 mr-1" /> Mark All Read</Button>
       </div>
       <div className="space-y-2">
-        {(data?.notifications || []).map((n: { _id: string; title: string; message: string; isRead: boolean; createdAt: string }) => (
-          <Card key={n._id} className={n.isRead ? 'opacity-70' : 'border-primary/40'}>
+        {(data?.notifications || []).map((n: { _id: string; title: string; message: string; isRead: boolean; link?: string; createdAt: string }) => (
+          <Card
+            key={n._id}
+            onClick={() => {
+              if (!n.isRead) markOneMut.mutate(n._id);
+              if (n.link) navigate(n.link);
+            }}
+            className={`${n.isRead ? 'opacity-70' : 'border-primary/40'} ${n.link ? 'cursor-pointer hover:border-primary transition-colors' : ''}`}
+          >
             <CardContent className="p-4 flex items-center justify-between gap-4">
               <div>
                 <p className="font-semibold text-sm">{n.title}</p>
                 <p className="text-xs text-muted-foreground">{n.message}</p>
                 <p className="text-[11px] text-muted-foreground mt-1">{formatDateTimeIN(n.createdAt)}</p>
               </div>
-              {!n.isRead && <Button size="sm" variant="ghost" onClick={() => markOneMut.mutate(n._id)}>Mark Read</Button>}
+              {!n.isRead && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    markOneMut.mutate(n._id);
+                  }}
+                >
+                  Mark Read
+                </Button>
+              )}
             </CardContent>
           </Card>
         ))}

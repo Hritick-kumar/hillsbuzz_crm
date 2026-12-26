@@ -17,6 +17,17 @@ export interface SendEmailOptions {
 
 export const isResendConfigured = (): boolean => Boolean(env.RESEND_API_KEY);
 
+const formatFromAddress = (): string => {
+  const rawEmail = (env.SMTP_FROM_EMAIL || 'noreply@hillsbuzz.com').trim().replace(/^["']|["']$/g, '');
+  const bracketMatch = rawEmail.match(/<([^>]+)>/);
+  const cleanEmail = (bracketMatch ? bracketMatch[1] : rawEmail).trim();
+  const cleanName = (env.SMTP_FROM_NAME || 'HillsBuzz CRM')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/[<>]/g, '');
+  return cleanName ? `${cleanName} <${cleanEmail}>` : cleanEmail;
+};
+
 export const isSmtpConfigured = (): boolean => {
   return Boolean(isResendConfigured() || (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD));
 };
@@ -51,7 +62,7 @@ export const sendEmail = async (options: SendEmailOptions): Promise<{ sent: bool
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          from: `${env.SMTP_FROM_NAME} <${env.SMTP_FROM_EMAIL}>`,
+          from: formatFromAddress(),
           to: [options.to],
           subject: options.subject,
           html: options.html,

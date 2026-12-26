@@ -370,7 +370,7 @@ export const processWhatsAppWebhook = async (body: Record<string, unknown>): Pro
                 message: textContent.slice(0, 120),
                 type: 'success',
                 category: 'lead',
-                link: '/leads',
+                link: `/leads?leadId=${lead._id}&open=whatsapp`,
               });
               continue;
             }
@@ -382,7 +382,7 @@ export const processWhatsAppWebhook = async (body: Record<string, unknown>): Pro
           message: textContent.slice(0, 120),
           type: 'info',
           category: 'lead',
-          link: '/leads',
+          link: lead ? `/leads?leadId=${lead._id}&open=whatsapp` : '/leads',
         });
       }
     }
