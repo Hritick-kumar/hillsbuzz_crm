@@ -40,9 +40,12 @@ export const LeadsPage: React.FC = () => {
   const qc = useQueryClient();
   const { hasPermission } = useAuth();
   const [view, setView] = useState<'table' | 'kanban'>('table');
+  const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState('');
+  const [cityFilter, setCityFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingLead, setEditingLead] = useState<LeadRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<LeadRecord | null>(null);
@@ -97,16 +100,33 @@ export const LeadsPage: React.FC = () => {
   });
 
   const { data: leadsResp, isLoading } = useQuery({
-    queryKey: ['leads', search, statusFilter, sourceFilter],
+    queryKey: ['leads', page, view, search, statusFilter, sourceFilter, priorityFilter, cityFilter],
     queryFn: async () => {
       const p = new URLSearchParams();
       if (search) p.set('search', search);
       if (statusFilter) p.set('status', statusFilter);
       if (sourceFilter) p.set('source', sourceFilter);
-      p.set('limit', '100');
+      if (priorityFilter) p.set('priority', priorityFilter);
+      if (cityFilter) p.set('city', cityFilter);
+      p.set('page', view === 'kanban' ? '1' : String(page));
+      p.set('limit', view === 'kanban' ? '100' : '20');
       return (await api.get(`/leads?${p.toString()}`)).data;
     },
   });
+
+  const { data: leadAnalytics } = useQuery({
+    queryKey: ['leads-analytics'],
+    queryFn: async () => (await api.get('/leads/analytics')).data.data as {
+      byStatus: Array<{ _id: string; count: number }>;
+    },
+  });
+
+  const statusCountMap = new Map<string, number>();
+  let totalAllLeads = 0;
+  for (const item of leadAnalytics?.byStatus || []) {
+    statusCountMap.set(item._id, item.count);
+    totalAllLeads += item.count;
+  }
 
   const { data: employees } = useQuery({
     queryKey: ['employees-mini'],
@@ -349,6 +369,32 @@ export const LeadsPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Quick Status Tabs (Organizes leads cleanly by stage) */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <button
+          onClick={() => { setStatusFilter(''); setPage(1); }}
+          className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+            statusFilter === '' ? 'bg-primary text-primary-foreground shadow-sm' : 'bg-card border hover:bg-accent'
+          }`}
+        >
+          All ({totalAllLeads})
+        </button>
+        {LEAD_STATUSES.map((st) => {
+          const cnt = statusCountMap.get(st) || 0;
+          return (
+            <button
+              key={st}
+              onClick={() => { setStatusFilter(st); setPage(1); }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                statusFilter === st ? 'bg-primary text-primary-foreground shadow-sm' : 'bg-card border hover:bg-accent'
+              }`}
+            >
+              {st} {cnt > 0 ? `(${cnt})` : ''}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Filters */}
       <Card>
         <CardContent className="p-4 flex flex-wrap items-center gap-3">
@@ -358,16 +404,22 @@ export const LeadsPage: React.FC = () => {
               className="pl-9"
               placeholder="Search by name, company, email, phone, or ID..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             />
           </div>
-          <Select className="w-full sm:w-40" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">All Statuses</option>
-            {LEAD_STATUSES.map((s) => (
-              <option key={s} value={s}>{s}</option>
+          <Input
+            className="w-full sm:w-40"
+            placeholder="Filter by city..."
+            value={cityFilter}
+            onChange={(e) => { setCityFilter(e.target.value); setPage(1); }}
+          />
+          <Select className="w-full sm:w-36" value={priorityFilter} onChange={(e) => { setPriorityFilter(e.target.value); setPage(1); }}>
+            <option value="">All Priorities</option>
+            {['Low', 'Medium', 'High', 'Urgent'].map((p) => (
+              <option key={p} value={p}>{p}</option>
             ))}
           </Select>
-          <Select className="w-full sm:w-44" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)}>
+          <Select className="w-full sm:w-44" value={sourceFilter} onChange={(e) => { setSourceFilter(e.target.value); setPage(1); }}>
             <option value="">All Sources</option>
             {LEAD_SOURCES.map((s) => (
               <option key={s} value={s}>{s}</option>
@@ -527,6 +579,34 @@ export const LeadsPage: React.FC = () => {
             </table>
           </div>
         </Card>
+
+        {/* Pagination Bar */}
+        {leadsResp?.meta && leadsResp.meta.totalPages > 1 && (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 text-xs text-muted-foreground">
+            <span>
+              Page <strong className="text-foreground">{leadsResp.meta.page}</strong> of{' '}
+              <strong className="text-foreground">{leadsResp.meta.totalPages}</strong> ({leadsResp.meta.total} total leads)
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page >= leadsResp.meta.totalPages}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        )}
         </>
       ) : (
         <div className="flex gap-4 overflow-x-auto pb-4">

@@ -27,12 +27,26 @@ export const listLeads = asyncHandler(async (req: Request, res: Response) => {
   const source = req.query.source as string | undefined;
   const priority = req.query.priority as string | undefined;
   const assignedTo = req.query.assignedTo as string | undefined;
+  const city = req.query.city as string | undefined;
+  const sortBy = (req.query.sortBy as string) || 'createdAt';
+  const sortOrder = req.query.sortOrder === 'asc' ? 1 : -1;
 
   const filter: Record<string, unknown> = { isDeleted: false };
   if (status) filter.status = status;
   if (source) filter.source = source;
   if (priority) filter.priority = priority;
   if (assignedTo) filter.assignedTo = assignedTo;
+  if (city) {
+    filter.$and = [
+      ...(Array.isArray(filter.$and) ? (filter.$and as Array<Record<string, unknown>>) : []),
+      {
+        $or: [
+          { city: { $regex: city, $options: 'i' } },
+          { 'notes.content': { $regex: city, $options: 'i' } },
+        ],
+      },
+    ];
+  }
   if (search) {
     filter.$or = [
       { leadId: { $regex: search, $options: 'i' } },
@@ -43,11 +57,14 @@ export const listLeads = asyncHandler(async (req: Request, res: Response) => {
     ];
   }
 
+  const allowedSortFields = new Set(['createdAt', 'estimatedBudget', 'nextFollowUpDate', 'personName']);
+  const safeSortField = allowedSortFields.has(sortBy) ? sortBy : 'createdAt';
+
   const [leads, total] = await Promise.all([
     Lead.find(filter)
       .populate('assignedTo', 'employeeId fullName email')
       .populate('campaign', 'campaignId name channel')
-      .sort({ createdAt: -1 })
+      .sort({ [safeSortField]: sortOrder })
       .skip((page - 1) * limit)
       .limit(limit),
     Lead.countDocuments(filter),
