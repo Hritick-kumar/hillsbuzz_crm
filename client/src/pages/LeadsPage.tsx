@@ -488,7 +488,7 @@ export const LeadsPage: React.FC = () => {
                         variant="ghost"
                         size="sm"
                         onClick={() => openWhatsAppModal(l)}
-                        title="Send WhatsApp via Business API"
+                        title="Send WhatsApp Message"
                         className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10"
                       >
                         <Send className="h-3.5 w-3.5" />
@@ -841,12 +841,12 @@ export const LeadsPage: React.FC = () => {
         </div>
       </Modal>
 
-      {/* Official WhatsApp Business Cloud API Outreach Modal */}
+      {/* WhatsApp Outreach Modal */}
       <Modal
         open={Boolean(waLead)}
         onClose={() => setWaLead(null)}
-        title={`WhatsApp Business API — ${waLead?.personName}`}
-        description="Sends via Meta's official WhatsApp Business Cloud API (never uses your personal WhatsApp)."
+        title={`WhatsApp — ${waLead?.personName}`}
+        description="Send a WhatsApp message directly to this lead."
       >
         {waLead && (
           <form
@@ -862,15 +862,13 @@ export const LeadsPage: React.FC = () => {
                 <p className="font-semibold text-sm">{waLead.whatsapp || waLead.phone || 'No number'}</p>
               </div>
               <Badge variant={waStatus?.configured ? 'success' : 'warning'}>
-                {waStatus?.configured ? 'Business API Connected' : 'API Disconnected'}
+                {waStatus?.configured ? 'Connected' : 'Not Configured'}
               </Badge>
             </div>
 
             {!waStatus?.configured && (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
-                Meta WhatsApp Business Cloud API credentials are not configured yet. Add{' '}
-                <code>WHATSAPP_ACCESS_TOKEN</code> and <code>WHATSAPP_PHONE_NUMBER_ID</code> in{' '}
-                <code>server/.env</code> to send live messages.
+                WhatsApp messaging is not configured yet. Please contact your administrator to enable it.
               </div>
             )}
 
@@ -914,8 +912,8 @@ export const LeadsPage: React.FC = () => {
                 value={waForm.mode}
                 onChange={(e) => setWaForm({ ...waForm, mode: e.target.value as 'template' | 'text' })}
               >
-                <option value="template">Approved Meta Template (Recommended for 1st Outreach / Anti-Ban)</option>
-                <option value="text">Session Text Message (Only within 24h reply window)</option>
+                <option value="template">Message Template (Recommended for 1st Outreach)</option>
+                <option value="text">Direct Message (For active replies)</option>
               </Select>
             </div>
 
@@ -971,7 +969,7 @@ export const LeadsPage: React.FC = () => {
               <Button type="button" variant="outline" onClick={() => setWaLead(null)}>Cancel</Button>
               <Button type="submit" disabled={sendWhatsAppMutation.isPending}>
                 <Send className="h-3.5 w-3.5 mr-1.5" />
-                {sendWhatsAppMutation.isPending ? 'Sending...' : 'Send via Business API'}
+                {sendWhatsAppMutation.isPending ? 'Sending...' : 'Send Message'}
               </Button>
             </div>
           </form>

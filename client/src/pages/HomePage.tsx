@@ -24,8 +24,8 @@ const MODULES = [
   },
   {
     icon: MessageSquare,
-    title: 'WhatsApp Business Cloud API',
-    desc: 'Send approved Meta WhatsApp templates and 24-hour session replies directly from the CRM with live delivery tracking and two-way customer reply threads.',
+    title: 'WhatsApp Messaging',
+    desc: 'Send WhatsApp templates and direct replies from the CRM with live delivery tracking and two-way customer conversations.',
   },
   {
     icon: FolderKanban,
@@ -93,7 +93,7 @@ export const HomePage: React.FC = () => {
               Unified CRM & Business Management for Software Teams
             </h1>
             <p className="text-base sm:text-lg text-slate-300 max-w-2xl mx-auto">
-              <strong className="text-white">HillsBuzz CRM</strong> brings together Lead Management, Official WhatsApp Business API Outreach,
+              <strong className="text-white">HillsBuzz CRM</strong> brings together Lead Management, WhatsApp Outreach,
               Client 360° Profiles, Software Project Delivery, HR & Payroll, and Indian GST Invoicing in one secure workspace.
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
