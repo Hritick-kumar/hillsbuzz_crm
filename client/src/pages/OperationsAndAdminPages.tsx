@@ -411,7 +411,19 @@ export const NotificationsPage: React.FC = () => {
 // --- SETTINGS & ADMIN ---
 export const SettingsPage: React.FC = () => {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<'company' | 'integrations' | 'users' | 'audit'>('company');
+  const [tab, setTab] = useState<'company' | 'integrations' | 'users' | 'roles' | 'audit'>('company');
+  const [userModalOpen, setUserModalOpen] = useState(false);
+  const [roleModalOpen, setRoleModalOpen] = useState(false);
+  const [userForm, setUserForm] = useState({ name: '', email: '', password: '', role: '', phone: '' });
+  const [roleForm, setRoleForm] = useState<{
+    name: string;
+    description: string;
+    permissions: Record<string, string[]>;
+  }>({
+    name: '',
+    description: '',
+    permissions: { dashboard: ['view'], leads: ['view', 'create', 'edit'] },
+  });
 
   const { data: settings } = useQuery({
     queryKey: ['company-settings'],
@@ -427,6 +439,63 @@ export const SettingsPage: React.FC = () => {
     queryKey: ['users'],
     queryFn: async () => (await api.get('/users')).data,
   });
+
+  const { data: rolesData } = useQuery({
+    queryKey: ['roles'],
+    queryFn: async () =>
+      (await api.get('/roles')).data.data as {
+        roles: Array<{ _id: string; name: string; slug: string; description?: string; isSystem: boolean; permissions: Array<{ module: string; actions: string[] }> }>;
+        modules: string[];
+      },
+  });
+
+  const createUserMut = useMutation({
+    mutationFn: () => api.post('/users', userForm),
+    onSuccess: () => {
+      toast.success('Sub-user created');
+      setUserModalOpen(false);
+      setUserForm({ name: '', email: '', password: '', role: '', phone: '' });
+      qc.invalidateQueries({ queryKey: ['users'] });
+    },
+    onError: (err: unknown) => toast.error((err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Failed to create user'),
+  });
+
+  const updateUserRoleMut = useMutation({
+    mutationFn: ({ id, role }: { id: string; role: string }) => api.put(`/users/${id}`, { role }),
+    onSuccess: () => { toast.success('User role updated'); qc.invalidateQueries({ queryKey: ['users'] }); },
+  });
+
+  const toggleUserMut = useMutation({
+    mutationFn: (id: string) => api.patch(`/users/${id}/toggle-status`),
+    onSuccess: () => { toast.success('User status updated'); qc.invalidateQueries({ queryKey: ['users'] }); },
+    onError: (err: unknown) => toast.error((err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Failed'),
+  });
+
+  const createRoleMut = useMutation({
+    mutationFn: () =>
+      api.post('/roles', {
+        name: roleForm.name,
+        description: roleForm.description,
+        permissions: Object.entries(roleForm.permissions)
+          .filter(([, actions]) => actions.length > 0)
+          .map(([module, actions]) => ({ module, actions })),
+      }),
+    onSuccess: () => {
+      toast.success('Custom role created');
+      setRoleModalOpen(false);
+      setRoleForm({ name: '', description: '', permissions: { dashboard: ['view'] } });
+      qc.invalidateQueries({ queryKey: ['roles'] });
+    },
+    onError: (err: unknown) => toast.error((err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Failed to create role'),
+  });
+
+  const toggleRolePerm = (mod: string, action: string) => {
+    setRoleForm((prev) => {
+      const current = prev.permissions[mod] || [];
+      const next = current.includes(action) ? current.filter((a) => a !== action) : [...current, action];
+      return { ...prev, permissions: { ...prev.permissions, [mod]: next } };
+    });
+  };
 
   const { data: auditLogs } = useQuery({
     queryKey: ['audit-logs'],
@@ -451,8 +520,8 @@ export const SettingsPage: React.FC = () => {
         <Button size="sm" variant="outline" onClick={() => runAutomationsMut.mutate()}><Play className="h-3.5 w-3.5 mr-1" /> Run Workflows Now</Button>
       </div>
 
-      <div className="flex gap-2 border-b pb-2">
-        {(['company', 'integrations', 'users', 'audit'] as const).map((t) => (
+      <div className="flex flex-wrap gap-2 border-b pb-2">
+        {(['company', 'integrations', 'users', 'roles', 'audit'] as const).map((t) => (
           <button key={t} onClick={() => setTab(t)} className={`px-3 py-1.5 rounded-md text-xs font-medium capitalize ${tab === t ? 'bg-primary text-primary-foreground' : 'hover:bg-accent'}`}>
             {t}
           </button>
@@ -492,25 +561,69 @@ export const SettingsPage: React.FC = () => {
       )}
 
       {tab === 'users' && (
-        <Card>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
-                <tr><th className="px-4 py-3 text-left">Name</th><th className="px-4 py-3 text-left">Email</th><th className="px-4 py-3 text-left">Role</th><th className="px-4 py-3 text-left">Status</th></tr>
-              </thead>
-              <tbody className="divide-y">
-                {(usersResp?.data || []).map((u: { _id: string; name: string; email: string; role?: { name: string }; isActive: boolean }) => (
-                  <tr key={u._id}>
-                    <td className="px-4 py-3 font-medium">{u.name}</td>
-                    <td className="px-4 py-3 text-xs">{u.email}</td>
-                    <td className="px-4 py-3 text-xs">{u.role?.name}</td>
-                    <td className="px-4 py-3"><Badge variant={u.isActive ? 'success' : 'destructive'}>{u.isActive ? 'Active' : 'Inactive'}</Badge></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-muted-foreground">Create sub-users and assign roles with limited module access.</p>
+            <Button size="sm" onClick={() => setUserModalOpen(true)}><Plus className="h-4 w-4 mr-1" /> Add Sub-User</Button>
           </div>
-        </Card>
+          <Card>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
+                  <tr><th className="px-4 py-3 text-left">Name</th><th className="px-4 py-3 text-left">Email</th><th className="px-4 py-3 text-left">Role</th><th className="px-4 py-3 text-left">Status</th><th className="px-4 py-3 text-right">Actions</th></tr>
+                </thead>
+                <tbody className="divide-y">
+                  {(usersResp?.data || []).map((u: { _id: string; name: string; email: string; role?: { _id: string; name: string }; isActive: boolean }) => (
+                    <tr key={u._id}>
+                      <td className="px-4 py-3 font-medium">{u.name}</td>
+                      <td className="px-4 py-3 text-xs">{u.email}</td>
+                      <td className="px-4 py-3 text-xs">
+                        <Select
+                          className="h-7 text-xs w-44"
+                          value={u.role?._id || ''}
+                          onChange={(e) => updateUserRoleMut.mutate({ id: u._id, role: e.target.value })}
+                        >
+                          {(rolesData?.roles || []).map((r) => (
+                            <option key={r._id} value={r._id}>{r.name}</option>
+                          ))}
+                        </Select>
+                      </td>
+                      <td className="px-4 py-3"><Badge variant={u.isActive ? 'success' : 'destructive'}>{u.isActive ? 'Active' : 'Inactive'}</Badge></td>
+                      <td className="px-4 py-3 text-right">
+                        <Button size="sm" variant="outline" onClick={() => toggleUserMut.mutate(u._id)}>
+                          {u.isActive ? 'Deactivate' : 'Activate'}
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {tab === 'roles' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-muted-foreground">Manage built-in roles or create custom roles with granular module permissions.</p>
+            <Button size="sm" onClick={() => setRoleModalOpen(true)}><Plus className="h-4 w-4 mr-1" /> Create Custom Role</Button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {(rolesData?.roles || []).map((r) => (
+              <Card key={r._id}>
+                <CardContent className="p-4 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-semibold text-sm">{r.name}</h3>
+                    <Badge variant={r.isSystem ? 'secondary' : 'default'}>{r.isSystem ? 'System' : 'Custom'}</Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{r.description || 'Custom role'}</p>
+                  <p className="text-[11px] text-primary font-medium">{r.permissions?.length || 0} module(s) permitted</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
       )}
 
       {tab === 'audit' && (
@@ -533,8 +646,73 @@ export const SettingsPage: React.FC = () => {
               </tbody>
             </table>
           </div>
-        </Card>
+          </Card>
       )}
+
+      {/* Add Sub-User Modal */}
+      <Modal open={userModalOpen} onClose={() => setUserModalOpen(false)} title="Create Sub-User">
+        <form onSubmit={(e) => { e.preventDefault(); createUserMut.mutate(); }} className="space-y-4">
+          <div className="space-y-1"><Label>Full Name *</Label><Input required value={userForm.name} onChange={(e) => setUserForm({ ...userForm, name: e.target.value })} /></div>
+          <div className="space-y-1"><Label>Work Email *</Label><Input type="email" required value={userForm.email} onChange={(e) => setUserForm({ ...userForm, email: e.target.value })} /></div>
+          <div className="space-y-1"><Label>Password (min 8 chars) *</Label><Input type="password" minLength={8} required value={userForm.password} onChange={(e) => setUserForm({ ...userForm, password: e.target.value })} /></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <Label>Assign Role *</Label>
+              <Select required value={userForm.role} onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}>
+                <option value="">Select Role...</option>
+                {(rolesData?.roles || []).map((r) => <option key={r._id} value={r._id}>{r.name}</option>)}
+              </Select>
+            </div>
+            <div className="space-y-1"><Label>Phone</Label><Input value={userForm.phone} onChange={(e) => setUserForm({ ...userForm, phone: e.target.value })} /></div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setUserModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={createUserMut.isPending}>{createUserMut.isPending ? 'Creating...' : 'Create User'}</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Create Custom Role Modal */}
+      <Modal open={roleModalOpen} onClose={() => setRoleModalOpen(false)} title="Create Custom Role" maxWidth="max-w-3xl">
+        <form onSubmit={(e) => { e.preventDefault(); createRoleMut.mutate(); }} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1"><Label>Role Name *</Label><Input required placeholder="e.g. Junior Sales Caller" value={roleForm.name} onChange={(e) => setRoleForm({ ...roleForm, name: e.target.value })} /></div>
+            <div className="space-y-1"><Label>Description</Label><Input placeholder="What this role can access" value={roleForm.description} onChange={(e) => setRoleForm({ ...roleForm, description: e.target.value })} /></div>
+          </div>
+          <div className="max-h-72 overflow-auto border rounded-lg">
+            <table className="w-full text-xs">
+              <thead className="bg-muted/50 border-b sticky top-0">
+                <tr>
+                  <th className="px-3 py-2 text-left">Module</th>
+                  {['view', 'create', 'edit', 'delete', 'export', 'approve'].map((act) => (
+                    <th key={act} className="px-2 py-2 text-center capitalize">{act}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {(rolesData?.modules || []).map((mod) => (
+                  <tr key={mod}>
+                    <td className="px-3 py-2 font-medium capitalize">{mod.replace('_', ' ')}</td>
+                    {['view', 'create', 'edit', 'delete', 'export', 'approve'].map((act) => (
+                      <td key={act} className="px-2 py-2 text-center">
+                        <input
+                          type="checkbox"
+                          checked={(roleForm.permissions[mod] || []).includes(act)}
+                          onChange={() => toggleRolePerm(mod, act)}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setRoleModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={createRoleMut.isPending}>{createRoleMut.isPending ? 'Saving...' : 'Create Role'}</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };
