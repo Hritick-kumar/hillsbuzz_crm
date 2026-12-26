@@ -234,10 +234,35 @@ export const processWhatsAppWebhook = async (body: Record<string, unknown>): Pro
           const errDetail = st.errors?.[0]
             ? `${st.errors[0].code ? `(${st.errors[0].code}) ` : ''}${st.errors[0].title || st.errors[0].message || ''}`
             : undefined;
-          await WhatsAppMessage.updateOne(
+          const waMsg = await WhatsAppMessage.findOneAndUpdate(
             { waMessageId: st.id },
-            { status: st.status, ...(errDetail ? { errorMessage: errDetail } : {}) }
+            { status: st.status, ...(errDetail ? { errorMessage: errDetail } : {}) },
+            { new: true }
           );
+
+          if (waMsg?.lead) {
+            if (st.status === 'delivered' || st.status === 'read') {
+              await Lead.updateOne(
+                { _id: waMsg.lead, status: 'New' },
+                { status: 'Contacted', lastContactedDate: new Date() }
+              );
+            } else if (st.status === 'failed') {
+              // Revert to New if this lead has no delivered/read/inbound WhatsApp messages
+              const hasSuccessfulMsg = await WhatsAppMessage.exists({
+                lead: waMsg.lead,
+                $or: [
+                  { direction: 'inbound' },
+                  { status: { $in: ['delivered', 'read'] } },
+                ],
+              });
+              if (!hasSuccessfulMsg) {
+                await Lead.updateOne(
+                  { _id: waMsg.lead, status: 'Contacted' },
+                  { status: 'New' }
+                );
+              }
+            }
+          }
         }
       }
 

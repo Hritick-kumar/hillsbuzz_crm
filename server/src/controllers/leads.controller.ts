@@ -489,14 +489,13 @@ export const sendLeadWhatsApp = asyncHandler(async (req: Request, res: Response)
 
   if (result.sent) {
     lead.lastContactedDate = new Date();
-    if (lead.status === 'New') lead.status = 'Contacted';
     await lead.save();
 
     await logActivity({
       entityType: 'lead',
       entityId: String(lead._id),
-      action: 'WHATSAPP_SENT',
-      description: `WhatsApp ${mode} message sent to +${normalized} via Business API`,
+      action: 'WHATSAPP_QUEUED',
+      description: `WhatsApp ${mode} message submitted to +${normalized} via Business API (awaiting delivery)`,
       performedBy: req.user?._id,
     });
   }
