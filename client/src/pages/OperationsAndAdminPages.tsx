@@ -411,7 +411,7 @@ export const NotificationsPage: React.FC = () => {
 // --- SETTINGS & ADMIN ---
 export const SettingsPage: React.FC = () => {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<'company' | 'integrations' | 'users' | 'roles' | 'audit'>('company');
+  const [tab, setTab] = useState<'company' | 'integrations' | 'users' | 'roles' | 'email_logs' | 'audit'>('company');
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [roleModalOpen, setRoleModalOpen] = useState(false);
   const [userForm, setUserForm] = useState({ name: '', email: '', password: '', role: '', phone: '' });
@@ -502,6 +502,22 @@ export const SettingsPage: React.FC = () => {
     queryFn: async () => (await api.get('/system/audit-logs')).data.data,
   });
 
+  const { data: emailLogs } = useQuery({
+    queryKey: ['email-logs'],
+    queryFn: async () => (await api.get('/system/email-logs')).data.data,
+  });
+
+  const testEmailMut = useMutation({
+    mutationFn: () => api.post('/system/email-test', {}),
+    onSuccess: (res) => {
+      const data = res.data.data as { sent: boolean; message: string };
+      qc.invalidateQueries({ queryKey: ['email-logs'] });
+      if (data.sent) toast.success(data.message);
+      else toast.error(data.message);
+    },
+    onError: (err: unknown) => toast.error((err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Test email failed'),
+  });
+
   const [companyForm, setCompanyForm] = useState<Record<string, string>>({});
   const saveSettingsMut = useMutation({
     mutationFn: () => api.put('/system/settings', companyForm),
@@ -521,9 +537,16 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       <div className="flex flex-wrap gap-2 border-b pb-2">
-        {(['company', 'integrations', 'users', 'roles', 'audit'] as const).map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={`px-3 py-1.5 rounded-md text-xs font-medium capitalize ${tab === t ? 'bg-primary text-primary-foreground' : 'hover:bg-accent'}`}>
-            {t}
+        {([
+          { id: 'company', label: 'company' },
+          { id: 'integrations', label: 'integrations' },
+          { id: 'users', label: 'users' },
+          { id: 'roles', label: 'roles' },
+          { id: 'email_logs', label: 'email logs' },
+          { id: 'audit', label: 'audit' },
+        ] as const).map((t) => (
+          <button key={t.id} onClick={() => setTab(t.id)} className={`px-3 py-1.5 rounded-md text-xs font-medium capitalize ${tab === t.id ? 'bg-primary text-primary-foreground' : 'hover:bg-accent'}`}>
+            {t.label}
           </button>
         ))}
       </div>
@@ -623,6 +646,51 @@ export const SettingsPage: React.FC = () => {
               </Card>
             ))}
           </div>
+        </div>
+      )}
+
+      {tab === 'email_logs' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">
+              Recent outbound emails and error diagnostics (password resets, lead alerts, invoices).
+            </p>
+            <Button size="sm" onClick={() => testEmailMut.mutate()} disabled={testEmailMut.isPending}>
+              {testEmailMut.isPending ? 'Testing...' : 'Send Test Email'}
+            </Button>
+          </div>
+          <Card>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3 text-left">Time</th>
+                    <th className="px-4 py-3 text-left">To</th>
+                    <th className="px-4 py-3 text-left">Subject</th>
+                    <th className="px-4 py-3 text-left">Channel</th>
+                    <th className="px-4 py-3 text-left">Status</th>
+                    <th className="px-4 py-3 text-left">Error / Details</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {(emailLogs || []).map((log: { _id: string; createdAt: string; to: string; subject: string; channel: string; status: string; errorMessage?: string }) => (
+                    <tr key={log._id}>
+                      <td className="px-4 py-3 text-xs whitespace-nowrap">{formatDateTimeIN(log.createdAt)}</td>
+                      <td className="px-4 py-3 text-xs">{log.to}</td>
+                      <td className="px-4 py-3 text-xs font-medium">{log.subject}</td>
+                      <td className="px-4 py-3 text-xs uppercase">{log.channel}</td>
+                      <td className="px-4 py-3">
+                        <Badge variant={log.status === 'Sent' ? 'success' : log.status === 'Skipped' ? 'secondary' : 'destructive'}>
+                          {log.status}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-destructive max-w-xs break-words">{log.errorMessage || '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         </div>
       )}
 

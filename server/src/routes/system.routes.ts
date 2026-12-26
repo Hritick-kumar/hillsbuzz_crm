@@ -8,6 +8,7 @@ import {
   listIntegrations,
   listAuditLogs,
   listEmailLogs,
+  sendTestEmail,
   globalSearch,
   triggerAutomations,
 } from '../controllers/system.controller';
@@ -34,5 +35,6 @@ router.post('/automations/run', requirePermission('settings', 'edit'), triggerAu
 // Audit & Email Logs
 router.get('/audit-logs', requirePermission('audit_logs', 'view'), listAuditLogs);
 router.get('/email-logs', requirePermission('settings', 'view'), listEmailLogs);
+router.post('/email-test', requirePermission('settings', 'edit'), sendTestEmail);
 
 export default router;

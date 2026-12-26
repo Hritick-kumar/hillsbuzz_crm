@@ -16,6 +16,7 @@ import { asyncHandler } from '../utils/asyncHandler';
 import { getIntegrationsStatus } from '../services/integration.service';
 import { runScheduledAutomations } from '../services/automation.service';
 import { logAudit } from '../services/audit.service';
+import { sendEmail } from '../services/email.service';
 
 // --- NOTIFICATIONS ---
 export const listNotifications = asyncHandler(async (req: Request, res: Response) => {
@@ -79,6 +80,19 @@ export const listAuditLogs = asyncHandler(async (req: Request, res: Response) =>
 export const listEmailLogs = asyncHandler(async (_req: Request, res: Response) => {
   const logs = await EmailLog.find().sort({ createdAt: -1 }).limit(50);
   return sendSuccess(res, logs, 'Email logs retrieved');
+});
+
+export const sendTestEmail = asyncHandler(async (req: Request, res: Response) => {
+  const company = await CompanySetting.findOne().select('contactEmail companyName').lean<{ contactEmail?: string; companyName?: string }>();
+  const to = String(req.body?.to || company?.contactEmail || req.user?.email || 'info@hillsbuzz.com');
+  const result = await sendEmail({
+    to,
+    subject: `${company?.companyName || 'HillsBuzz CRM'} — SMTP Test Email`,
+    text: `This is a test email from HillsBuzz CRM to verify your SMTP configuration for ${to}.`,
+    html: `<p>This is a test email from <strong>HillsBuzz CRM</strong> to verify your SMTP configuration for <strong>${to}</strong>.</p>`,
+    sentBy: req.user?._id,
+  });
+  return sendSuccess(res, result, result.message);
 });
 
 // --- GLOBAL SEARCH ---
