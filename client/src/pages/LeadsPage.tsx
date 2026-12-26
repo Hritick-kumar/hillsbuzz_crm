@@ -55,7 +55,7 @@ export const LeadsPage: React.FC = () => {
   const [waLead, setWaLead] = useState<LeadRecord | null>(null);
   const [waForm, setWaForm] = useState({
     mode: 'template' as 'template' | 'text',
-    templateName: 'hillsbuzz_pharmacy_update_en',
+    templateName: 'hillsbuzz_pharmacy_update_en_',
     languageCode: 'en',
     bodyParam1: '',
     bodyParam2: 'your store online listing',
@@ -183,7 +183,7 @@ export const LeadsPage: React.FC = () => {
     setWaLead(lead);
     setWaForm({
       mode: 'template',
-      templateName: 'hillsbuzz_pharmacy_update_en',
+      templateName: 'hillsbuzz_pharmacy_update_en_',
       languageCode: 'en',
       bodyParam1: lead.companyName || lead.personName || '',
       bodyParam2:
