@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Search, Download, Upload, LayoutGrid, List, ArrowRightCircle, MessageSquare, Trash2, Send } from 'lucide-react';
 import { api } from '@/api/client';
+import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input, Select, Label, Textarea } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
@@ -37,12 +38,14 @@ interface LeadRecord {
 
 export const LeadsPage: React.FC = () => {
   const qc = useQueryClient();
+  const { hasPermission } = useAuth();
   const [view, setView] = useState<'table' | 'kanban'>('table');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingLead, setEditingLead] = useState<LeadRecord | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<LeadRecord | null>(null);
   const [noteModalLead, setNoteModalLead] = useState<LeadRecord | null>(null);
   const [noteText, setNoteText] = useState('');
   const [waLead, setWaLead] = useState<LeadRecord | null>(null);
@@ -196,6 +199,20 @@ export const LeadsPage: React.FC = () => {
     },
     onError: (err: unknown) => {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Conversion failed';
+      toast.error(msg);
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.delete(`/leads/${id}`),
+    onSuccess: () => {
+      toast.success('Lead deleted');
+      setDeleteTarget(null);
+      qc.invalidateQueries({ queryKey: ['leads'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Failed to delete lead';
       toast.error(msg);
     },
   });
@@ -413,6 +430,17 @@ export const LeadsPage: React.FC = () => {
                       <ArrowRightCircle className="h-3.5 w-3.5" />
                     </Button>
                   )}
+                  {hasPermission('leads', 'delete') && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setDeleteTarget(l)}
+                      className="text-destructive border-destructive/30 hover:bg-destructive/10"
+                      title="Delete lead"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
                 </div>
               </Card>
             ))}
@@ -479,6 +507,17 @@ export const LeadsPage: React.FC = () => {
                           disabled={convertMutation.isPending}
                         >
                           <ArrowRightCircle className="h-3.5 w-3.5 mr-1" /> Convert
+                        </Button>
+                      )}
+                      {hasPermission('leads', 'delete') && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setDeleteTarget(l)}
+                          title="Delete lead"
+                          className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       )}
                     </td>
@@ -936,6 +975,39 @@ export const LeadsPage: React.FC = () => {
               </Button>
             </div>
           </form>
+        )}
+      </Modal>
+
+      {/* Delete Lead Confirmation Modal */}
+      <Modal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete Lead"
+        maxWidth="max-w-md"
+      >
+        {deleteTarget && (
+          <div className="space-y-4 text-sm">
+            <p className="text-muted-foreground">
+              Are you sure you want to delete{' '}
+              <strong className="text-foreground">
+                {deleteTarget.personName} ({deleteTarget.leadId})
+              </strong>
+              ? This lead will be removed from your active list.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={deleteMutation.isPending}
+                onClick={() => deleteMutation.mutate(deleteTarget._id)}
+              >
+                {deleteMutation.isPending ? 'Deleting...' : 'Delete Lead'}
+              </Button>
+            </div>
+          </div>
         )}
       </Modal>
     </div>

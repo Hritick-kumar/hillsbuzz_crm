@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="hbLogoGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F46E5" />
+      <stop offset="100%" stop-color="#7C3AED" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#hbLogoGrad)" />
+  <path d="M16 18H23V29H31V18H38V46H31V35H23V46H16V18Z" fill="#FFFFFF" />
+  <path d="M41 18H48C52 18 54.5 20.3 54.5 24C54.5 26.6 53 28.5 50.8 29.3C53.4 30.1 55 32.3 55 35.4C55 39.6 52.1 46 47.5 46H41V18ZM46.5 27.5C48.4 27.5 49.4 26.4 49.4 24.8C49.4 23.2 48.4 22.3 46.5 22.3H45.5V27.5H46.5ZM46.8 41.3C49 41.3 50 40.1 50 37.9C50 35.8 49 32.2 46.8 32.2H45.5V41.3H46.8Z" fill="#C4B5FD" />
+</svg>

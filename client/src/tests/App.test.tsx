@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { LoginPage } from '@/pages/LoginPage';
+import { HomePage } from '@/pages/HomePage';
 import { AuthProvider } from '@/context/AuthContext';
 import { formatINR, formatDateIN } from '@/lib/utils';
 
@@ -23,5 +24,15 @@ describe('Frontend Utilities & Components', () => {
     expect(screen.getByLabelText('Work Email')).toBeInTheDocument();
     expect(screen.getByLabelText('Password')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();
+  });
+
+  it('renders public HomePage with CRM details and Login button', () => {
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>
+    );
+    expect(screen.getByText(/Unified CRM & Business Management/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /CRM Login/i })).toBeInTheDocument();
   });
 });

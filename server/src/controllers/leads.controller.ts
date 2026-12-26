@@ -153,7 +153,7 @@ export const updateLead = asyncHandler(async (req: Request, res: Response) => {
 export const deleteLead = asyncHandler(async (req: Request, res: Response) => {
   const lead = await Lead.findOneAndUpdate(
     { _id: req.params.id, isDeleted: false },
-    { isDeleted: true },
+    { isDeleted: true, deletedAt: new Date() },
     { new: true }
   );
   if (!lead) throw ApiError.notFound('Lead not found');

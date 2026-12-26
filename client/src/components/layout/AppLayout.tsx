@@ -130,24 +130,22 @@ export const AppLayout: React.FC = () => {
         />
       )}
 
-      {/* Left Sidebar */}
+      {/* Left Sidebar — Sleek Dark Slate */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 border-r bg-card flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 border-r border-slate-800/80 bg-slate-950 text-slate-300 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="h-14 flex items-center justify-between px-4 border-b">
+        <div className="h-14 flex items-center justify-between px-4 border-b border-slate-800/80">
           <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm">
-              HB
-            </div>
+            <img src="/logo.svg" alt="HillsBuzz CRM" className="h-8 w-8 rounded-lg shrink-0 shadow-sm" />
             <div>
-              <p className="text-sm font-bold leading-tight">HillsBuzz CRM</p>
-              <p className="text-[10px] text-muted-foreground">Private Limited</p>
+              <p className="text-sm font-bold leading-tight text-white">HillsBuzz CRM</p>
+              <p className="text-[10px] text-slate-400">Private Limited</p>
             </div>
           </div>
           <button
-            className="lg:hidden p-1 rounded hover:bg-accent"
+            className="lg:hidden p-1 rounded text-slate-400 hover:bg-slate-800 hover:text-white"
             onClick={() => setSidebarOpen(false)}
             aria-label="Close sidebar"
           >
@@ -163,10 +161,10 @@ export const AppLayout: React.FC = () => {
               end={item.to === '/'}
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) =>
-                `flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                `flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
                   isActive
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                    ? 'bg-indigo-600/20 text-white border border-indigo-500/30 shadow-sm'
+                    : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100 border border-transparent'
                 }`
               }
             >
@@ -181,8 +179,8 @@ export const AppLayout: React.FC = () => {
           ))}
         </nav>
 
-        <div className="p-3 border-t text-xs text-muted-foreground">
-          <p className="font-medium text-foreground truncate">{user?.name}</p>
+        <div className="p-3 border-t border-slate-800/80 text-xs text-slate-400">
+          <p className="font-medium text-slate-100 truncate">{user?.name}</p>
           <p className="truncate">{user?.role?.name}</p>
         </div>
       </aside>

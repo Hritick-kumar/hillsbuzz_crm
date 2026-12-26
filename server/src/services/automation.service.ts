@@ -3,6 +3,8 @@ import { Task } from '../models/Task';
 import { Invoice } from '../models/Invoice';
 import { Employee } from '../models/Employee';
 import { CompanySetting } from '../models/CompanySetting';
+import { WhatsAppMessage } from '../models/WhatsAppMessage';
+import { ActivityLog } from '../models/ActivityLog';
 import { createNotification, notifyRoleUsers } from './notification.service';
 import { getNextSequence } from '../utils/sequence';
 import { Types } from 'mongoose';
@@ -52,6 +54,7 @@ export const runScheduledAutomations = async (): Promise<{
   followUpReminders: number;
   overdueTasks: number;
   dueInvoices: number;
+  purgedDeletedLeads: number;
 }> => {
   const now = new Date();
   const settings = await CompanySetting.findOne();
@@ -141,9 +144,31 @@ export const runScheduledAutomations = async (): Promise<{
     invoiceCount++;
   }
 
+  // 4. Hard-delete leads that were soft-deleted more than 7 days ago
+  const purgeCutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const expiredLeads = await Lead.find({
+    isDeleted: true,
+    $or: [
+      { deletedAt: { $lte: purgeCutoff } },
+      { deletedAt: { $exists: false }, updatedAt: { $lte: purgeCutoff } },
+    ],
+  }).select('_id');
+
+  let purgedDeletedLeads = 0;
+  if (expiredLeads.length > 0) {
+    const expiredIds = expiredLeads.map((l) => l._id);
+    await Promise.all([
+      WhatsAppMessage.deleteMany({ lead: { $in: expiredIds } }),
+      ActivityLog.deleteMany({ entityType: 'lead', entityId: { $in: expiredIds } }),
+      Lead.deleteMany({ _id: { $in: expiredIds } }),
+    ]);
+    purgedDeletedLeads = expiredIds.length;
+  }
+
   return {
     followUpReminders: followUpCount,
     overdueTasks: overdueCount,
     dueInvoices: invoiceCount,
+    purgedDeletedLeads,
   };
 };

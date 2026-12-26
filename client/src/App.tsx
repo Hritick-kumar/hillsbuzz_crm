@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { HomePage } from '@/pages/HomePage';
 import { LoginPage } from '@/pages/LoginPage';
 import { ForgotPasswordPage, ResetPasswordPage } from '@/pages/AuthPages';
 import { DashboardPage } from '@/pages/DashboardPage';
@@ -46,6 +47,17 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   return <>{children}</>;
 };
 
+const RootEntry: React.FC = () => {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return <HomePage />;
+  }
+  if (!user) {
+    return <HomePage />;
+  }
+  return <AppLayout />;
+};
+
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -55,15 +67,16 @@ export function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/" element={<RootEntry />}>
+              <Route index element={<DashboardPage />} />
+            </Route>
             <Route
-              path="/"
               element={
                 <ProtectedRoute>
                   <AppLayout />
                 </ProtectedRoute>
               }
             >
-              <Route index element={<DashboardPage />} />
               <Route path="leads" element={<LeadsPage />} />
               <Route path="clients" element={<ClientsPage />} />
               <Route path="deals" element={<DealsPage />} />

@@ -71,6 +71,7 @@ export interface ILead extends Document {
   convertedAt?: Date;
   isDemo?: boolean;
   isDeleted: boolean;
+  deletedAt?: Date;
   createdBy?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -114,6 +115,7 @@ const leadSchema = new Schema<ILead>(
     convertedAt: Date,
     isDemo: { type: Boolean, default: false },
     isDeleted: { type: Boolean, default: false },
+    deletedAt: Date,
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true }

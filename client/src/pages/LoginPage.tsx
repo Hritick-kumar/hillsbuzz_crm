@@ -31,12 +31,11 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 to-blue-50 dark:from-slate-950 dark:to-slate-900 p-4">
-      <Card className="w-full max-w-md shadow-xl">
+    <div className="min-h-screen flex items-center justify-center bg-slate-950 relative overflow-hidden p-4">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(79,70,229,0.22),_transparent_55%)]" />
+      <Card className="relative z-10 w-full max-w-md shadow-2xl border-slate-800 bg-card/95 backdrop-blur">
         <CardHeader className="text-center space-y-2 pb-4">
-          <div className="mx-auto h-12 w-12 rounded-xl bg-primary text-primary-foreground flex items-center justify-center font-bold text-lg">
-            HB
-          </div>
+          <img src="/logo.svg" alt="HillsBuzz CRM Logo" className="mx-auto h-12 w-12 rounded-xl shadow-sm" />
           <CardTitle className="text-xl">HillsBuzz Private Limited</CardTitle>
           <p className="text-xs text-muted-foreground">
             Sign in to your CRM & Business Management Workspace
