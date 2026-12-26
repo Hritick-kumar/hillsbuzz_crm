@@ -495,8 +495,9 @@ export const sendLeadWhatsApp = asyncHandler(async (req: Request, res: Response)
       entityType: 'lead',
       entityId: String(lead._id),
       action: 'WHATSAPP_QUEUED',
-      description: `WhatsApp ${mode} message submitted to +${normalized} via Business API (awaiting delivery)`,
+      description: `WhatsApp message sent to +${normalized} (awaiting delivery)`,
       performedBy: req.user?._id,
+      metadata: { waMessageId: result.messageId },
     });
   }
 

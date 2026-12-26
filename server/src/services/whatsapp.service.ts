@@ -6,6 +6,7 @@ import { Lead } from '../models/Lead';
 import { Employee } from '../models/Employee';
 import { createNotification, notifyRoleUsers } from './notification.service';
 import { logActivity } from './audit.service';
+import { ActivityLog } from '../models/ActivityLog';
 import { Types } from 'mongoose';
 
 export const isWhatsAppConfigured = (): boolean => {
@@ -241,6 +242,15 @@ export const processWhatsAppWebhook = async (body: Record<string, unknown>): Pro
           );
 
           if (waMsg?.lead) {
+            const statusText =
+              st.status === 'failed'
+                ? `WhatsApp delivery failed for +${waMsg.phone}${errDetail ? `: ${errDetail}` : ''}`
+                : `WhatsApp message ${st.status} to +${waMsg.phone}`;
+            await ActivityLog.updateOne(
+              { 'metadata.waMessageId': st.id },
+              { action: `WHATSAPP_${st.status.toUpperCase()}`, description: statusText }
+            );
+
             if (st.status === 'delivered' || st.status === 'read') {
               await Lead.updateOne(
                 { _id: waMsg.lead, status: 'New' },
