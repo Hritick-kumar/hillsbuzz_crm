@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Download, CheckCheck, Play, Upload, Eye } from 'lucide-react';
 import { api } from '@/api/client';
+import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input, Select, Label, Textarea } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -411,6 +412,8 @@ export const NotificationsPage: React.FC = () => {
 // --- SETTINGS & ADMIN ---
 export const SettingsPage: React.FC = () => {
   const qc = useQueryClient();
+  const { user: currentUser } = useAuth();
+  const isCurrentSuperAdmin = currentUser?.role?.slug === 'super_admin';
   const [tab, setTab] = useState<'company' | 'integrations' | 'users' | 'roles' | 'email_logs' | 'audit'>('company');
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [roleModalOpen, setRoleModalOpen] = useState(false);
@@ -596,29 +599,41 @@ export const SettingsPage: React.FC = () => {
                   <tr><th className="px-4 py-3 text-left">Name</th><th className="px-4 py-3 text-left">Email</th><th className="px-4 py-3 text-left">Role</th><th className="px-4 py-3 text-left">Status</th><th className="px-4 py-3 text-right">Actions</th></tr>
                 </thead>
                 <tbody className="divide-y">
-                  {(usersResp?.data || []).map((u: { _id: string; name: string; email: string; role?: { _id: string; name: string }; isActive: boolean }) => (
+                  {(usersResp?.data || []).map((u: { _id: string; name: string; email: string; role?: { _id: string; name: string; slug?: string }; isActive: boolean }) => {
+                    const isTargetSuperAdmin = u.role?.slug === 'super_admin';
+                    const isSelf = u._id === currentUser?._id;
+                    const canEditTarget = !isTargetSuperAdmin || isCurrentSuperAdmin;
+                    return (
                     <tr key={u._id}>
                       <td className="px-4 py-3 font-medium">{u.name}</td>
                       <td className="px-4 py-3 text-xs">{u.email}</td>
                       <td className="px-4 py-3 text-xs">
                         <Select
                           className="h-7 text-xs w-44"
+                          disabled={!canEditTarget}
                           value={u.role?._id || ''}
                           onChange={(e) => updateUserRoleMut.mutate({ id: u._id, role: e.target.value })}
                         >
-                          {(rolesData?.roles || []).map((r) => (
-                            <option key={r._id} value={r._id}>{r.name}</option>
-                          ))}
+                          {(rolesData?.roles || [])
+                            .filter((r) => isCurrentSuperAdmin || r.slug !== 'super_admin' || r._id === u.role?._id)
+                            .map((r) => (
+                              <option key={r._id} value={r._id}>{r.name}</option>
+                            ))}
                         </Select>
                       </td>
                       <td className="px-4 py-3"><Badge variant={u.isActive ? 'success' : 'destructive'}>{u.isActive ? 'Active' : 'Inactive'}</Badge></td>
                       <td className="px-4 py-3 text-right">
-                        <Button size="sm" variant="outline" onClick={() => toggleUserMut.mutate(u._id)}>
-                          {u.isActive ? 'Deactivate' : 'Activate'}
-                        </Button>
+                        {isTargetSuperAdmin || isSelf ? (
+                          <Badge variant="secondary">{isTargetSuperAdmin ? 'Protected' : 'You'}</Badge>
+                        ) : (
+                          <Button size="sm" variant="outline" onClick={() => toggleUserMut.mutate(u._id)}>
+                            {u.isActive ? 'Deactivate' : 'Activate'}
+                          </Button>
+                        )}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

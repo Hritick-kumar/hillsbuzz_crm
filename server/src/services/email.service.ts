@@ -15,8 +15,10 @@ export interface SendEmailOptions {
   attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>;
 }
 
+export const isResendConfigured = (): boolean => Boolean(env.RESEND_API_KEY);
+
 export const isSmtpConfigured = (): boolean => {
-  return Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD);
+  return Boolean(isResendConfigured() || (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD));
 };
 
 export const sendEmail = async (options: SendEmailOptions): Promise<{ sent: boolean; message: string }> => {
@@ -27,7 +29,7 @@ export const sendEmail = async (options: SendEmailOptions): Promise<{ sent: bool
       body: options.text || options.html,
       channel: 'smtp',
       status: 'Skipped',
-      errorMessage: 'SMTP credentials not configured in environment variables',
+      errorMessage: 'Email credentials not configured (set RESEND_API_KEY or SMTP_* variables)',
       relatedEntityType: options.relatedEntityType,
       relatedEntityId: options.relatedEntityId,
       sentBy: options.sentBy,
@@ -35,8 +37,78 @@ export const sendEmail = async (options: SendEmailOptions): Promise<{ sent: bool
     logger.info({ to: options.to, subject: options.subject }, 'Email skipped (SMTP not configured)');
     return {
       sent: false,
-      message: 'SMTP is not configured. Email logged locally; configure SMTP_* variables to send live emails.',
+      message: 'Email is not configured. Logged locally; set RESEND_API_KEY (recommended for Render free tier) or SMTP_* variables.',
     };
+  }
+
+  // Prefer HTTPS API (Resend) when configured so Render free tier (which blocks SMTP ports 25/465/587) works reliably
+  if (isResendConfigured()) {
+    try {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${env.RESEND_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: `${env.SMTP_FROM_NAME} <${env.SMTP_FROM_EMAIL}>`,
+          to: [options.to],
+          subject: options.subject,
+          html: options.html,
+          text: options.text,
+          attachments: options.attachments?.map((att) => ({
+            filename: att.filename,
+            content: att.content.toString('base64'),
+          })),
+        }),
+      });
+
+      const payload = (await response.json()) as { id?: string; message?: string; name?: string };
+      if (!response.ok) {
+        const errorMessage = payload?.message || `Resend HTTP ${response.status}`;
+        await EmailLog.create({
+          to: options.to,
+          subject: options.subject,
+          body: options.text || options.html,
+          channel: 'smtp',
+          status: 'Failed',
+          errorMessage,
+          relatedEntityType: options.relatedEntityType,
+          relatedEntityId: options.relatedEntityId,
+          sentBy: options.sentBy,
+        });
+        logger.error({ to: options.to, errorMessage }, 'Failed to send email via Resend');
+        return { sent: false, message: `Email delivery failed: ${errorMessage}` };
+      }
+
+      await EmailLog.create({
+        to: options.to,
+        subject: options.subject,
+        body: options.text || options.html,
+        channel: 'smtp',
+        status: 'Sent',
+        relatedEntityType: options.relatedEntityType,
+        relatedEntityId: options.relatedEntityId,
+        sentBy: options.sentBy,
+      });
+
+      return { sent: true, message: 'Email sent successfully' };
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Unknown Resend error';
+      await EmailLog.create({
+        to: options.to,
+        subject: options.subject,
+        body: options.text || options.html,
+        channel: 'smtp',
+        status: 'Failed',
+        errorMessage,
+        relatedEntityType: options.relatedEntityType,
+        relatedEntityId: options.relatedEntityId,
+        sentBy: options.sentBy,
+      });
+      logger.error({ err, to: options.to }, 'Failed to send email via Resend');
+      return { sent: false, message: `Email delivery failed: ${errorMessage}` };
+    }
   }
 
   try {

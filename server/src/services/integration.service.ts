@@ -11,7 +11,9 @@ export interface IntegrationStatus {
 }
 
 export const getIntegrationsStatus = (): IntegrationStatus[] => {
-  const smtpConfigured = Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD);
+  const smtpConfigured = Boolean(
+    env.RESEND_API_KEY || (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD)
+  );
   const googleConfigured = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
   const whatsappConfigured = Boolean(env.WHATSAPP_ACCESS_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID);
   const msg91Configured = Boolean(env.MSG91_AUTH_KEY && env.MSG91_SENDER_ID);
@@ -24,12 +26,12 @@ export const getIntegrationsStatus = (): IntegrationStatus[] => {
   return [
     {
       key: 'smtp',
-      name: 'SMTP Email Service',
+      name: 'Email Service (Resend / SMTP)',
       category: 'Email',
       configured: smtpConfigured,
       status: smtpConfigured ? 'connected' : 'disconnected',
-      requiredEnvVars: ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASSWORD', 'SMTP_FROM_EMAIL'],
-      setupNote: 'Configure SMTP credentials in server/.env to send live emails, invoices, and quotations.',
+      requiredEnvVars: ['RESEND_API_KEY (or SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD)', 'SMTP_FROM_EMAIL'],
+      setupNote: 'Set RESEND_API_KEY for HTTPS email delivery (recommended on Render free tier) or SMTP credentials.',
     },
     {
       key: 'gmail',

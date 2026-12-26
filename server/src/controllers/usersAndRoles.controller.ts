@@ -46,6 +46,11 @@ export const createUser = asyncHandler(async (req: Request, res: Response) => {
   const roleDoc = await Role.findById(role);
   if (!roleDoc) throw ApiError.badRequest('Invalid role ID');
 
+  const isActingSuperAdmin = (req.user as { role?: { slug?: string } })?.role?.slug === 'super_admin';
+  if (roleDoc.slug === 'super_admin' && !isActingSuperAdmin) {
+    throw ApiError.forbidden('Only a Super Admin can create a Super Admin account');
+  }
+
   const user = await User.create({
     name,
     email: email.toLowerCase(),
@@ -65,8 +70,31 @@ export const updateUser = asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params;
   const { name, role, employee, phone, isActive, password } = req.body;
 
-  const user = await User.findOne({ _id: id, isDeleted: false });
+  const user = await User.findOne({ _id: id, isDeleted: false }).populate('role', 'slug');
   if (!user) throw ApiError.notFound('User not found');
+
+  const isActingSuperAdmin = (req.user as { role?: { slug?: string } })?.role?.slug === 'super_admin';
+  const targetRoleSlug = (user.role as unknown as { slug?: string })?.slug;
+
+  if (targetRoleSlug === 'super_admin' && !isActingSuperAdmin) {
+    throw ApiError.forbidden('Only a Super Admin can modify a Super Admin account');
+  }
+  if (targetRoleSlug === 'super_admin' && isActive === false) {
+    throw ApiError.forbidden('Super Admin accounts cannot be deactivated');
+  }
+  if (role !== undefined) {
+    const newRoleDoc = await Role.findById(role);
+    if (!newRoleDoc) throw ApiError.badRequest('Invalid role ID');
+    if (newRoleDoc.slug === 'super_admin' && !isActingSuperAdmin) {
+      throw ApiError.forbidden('Only a Super Admin can assign the Super Admin role');
+    }
+    if (targetRoleSlug === 'super_admin' && newRoleDoc.slug !== 'super_admin') {
+      const superAdminCount = await User.countDocuments({ _id: { $ne: user._id }, role: user.role, isDeleted: false, isActive: true });
+      if (superAdminCount === 0) {
+        throw ApiError.badRequest('Cannot demote the only active Super Admin');
+      }
+    }
+  }
 
   if (name !== undefined) user.name = name;
   if (role !== undefined) user.role = role;
@@ -86,10 +114,14 @@ export const updateUser = asyncHandler(async (req: Request, res: Response) => {
 
 export const toggleUserStatus = asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params;
-  const user = await User.findOne({ _id: id, isDeleted: false });
+  const user = await User.findOne({ _id: id, isDeleted: false }).populate('role', 'slug');
   if (!user) throw ApiError.notFound('User not found');
   if (String(user._id) === req.user?._id) {
     throw ApiError.badRequest('You cannot deactivate your own account');
+  }
+  const targetRoleSlug = (user.role as unknown as { slug?: string })?.slug;
+  if (targetRoleSlug === 'super_admin') {
+    throw ApiError.forbidden('Super Admin accounts cannot be deactivated');
   }
   user.isActive = !user.isActive;
   if (!user.isActive) user.refreshTokens = [];
@@ -107,6 +139,11 @@ export const toggleUserStatus = asyncHandler(async (req: Request, res: Response)
 export const deleteUser = asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params;
   if (id === req.user?._id) throw ApiError.badRequest('Cannot delete your own account');
+  const existingUser = await User.findOne({ _id: id, isDeleted: false }).populate('role', 'slug');
+  if (!existingUser) throw ApiError.notFound('User not found');
+  if ((existingUser.role as unknown as { slug?: string })?.slug === 'super_admin') {
+    throw ApiError.forbidden('Super Admin accounts cannot be deleted');
+  }
   const user = await User.findOneAndUpdate(
     { _id: id, isDeleted: false },
     { isDeleted: true, isActive: false, refreshTokens: [] },
