@@ -13,7 +13,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { formatINR, formatDateIN } from '@/lib/utils';
 import { toast } from 'sonner';
 
-const LEAD_STATUSES = ['New', 'Contacted', 'Qualified', 'Proposal Sent', 'Negotiation', 'Won', 'Lost', 'Not Interested'];
+const LEAD_STATUSES = ['New', 'Contacted', 'Qualified', 'Proposal Sent', 'Negotiation', 'Won', 'Lost', 'Not Interested', 'Not on WhatsApp'];
 const LEAD_SOURCES = ['Website', 'Google Business', 'LinkedIn', 'Facebook', 'Instagram', 'WhatsApp', 'Cold Email', 'Referral', 'Freelancing Platforms', 'Other'];
 const SERVICES = ['Website Development', 'Web Application Development', 'Mobile Application Development', 'Custom Software Development', 'E-commerce Development', 'UI/UX Design', 'Backend and API Development', 'AI and Automation Solutions', 'IT Consulting', 'Website Maintenance and Technical Support'];
 
@@ -44,6 +44,7 @@ export const LeadsPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const [view, setView] = useState<'table' | 'kanban'>('table');
   const [page, setPage] = useState(1);
+  const [jumpPage, setJumpPage] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
@@ -621,32 +622,82 @@ export const LeadsPage: React.FC = () => {
         </Card>
 
         {/* Pagination Bar */}
-        {leadsResp?.meta && leadsResp.meta.totalPages > 1 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 text-xs text-muted-foreground">
-            <span>
-              Page <strong className="text-foreground">{leadsResp.meta.page}</strong> of{' '}
-              <strong className="text-foreground">{leadsResp.meta.totalPages}</strong> ({leadsResp.meta.total} total leads)
-            </span>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Previous
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= leadsResp.meta.totalPages}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
+        {leadsResp?.meta && leadsResp.meta.totalPages > 1 && (() => {
+          const totalPages = leadsResp.meta.totalPages;
+          const pageNumbers: Array<number | '...'> = [];
+          for (let i = 1; i <= totalPages; i++) {
+            if (i === 1 || i === totalPages || Math.abs(i - page) <= 1) {
+              pageNumbers.push(i);
+            } else if (pageNumbers[pageNumbers.length - 1] !== '...') {
+              pageNumbers.push('...');
+            }
+          }
+          return (
+            <div className="flex flex-col md:flex-row items-center justify-between gap-3 pt-2 text-xs text-muted-foreground">
+              <span>
+                Page <strong className="text-foreground">{leadsResp.meta.page}</strong> of{' '}
+                <strong className="text-foreground">{totalPages}</strong> ({leadsResp.meta.total} total leads)
+              </span>
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </Button>
+                {pageNumbers.map((num, idx) =>
+                  num === '...' ? (
+                    <span key={`ellipsis-${idx}`} className="px-1.5">…</span>
+                  ) : (
+                    <Button
+                      key={num}
+                      variant={num === page ? 'default' : 'outline'}
+                      size="sm"
+                      className="min-w-[2rem] px-2"
+                      onClick={() => setPage(num)}
+                    >
+                      {num}
+                    </Button>
+                  )
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Next
+                </Button>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const parsed = Number(jumpPage);
+                    if (parsed >= 1 && parsed <= totalPages) {
+                      setPage(parsed);
+                      setJumpPage('');
+                    }
+                  }}
+                  className="flex items-center gap-1 ml-1"
+                >
+                  <Input
+                    type="number"
+                    min={1}
+                    max={totalPages}
+                    value={jumpPage}
+                    onChange={(e) => setJumpPage(e.target.value)}
+                    placeholder="Page #"
+                    className="h-8 w-16 text-xs px-2"
+                  />
+                  <Button type="submit" variant="outline" size="sm">
+                    Go
+                  </Button>
+                </form>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
         </>
       ) : (
         <div className="flex gap-4 overflow-x-auto pb-4">

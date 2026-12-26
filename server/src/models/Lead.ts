@@ -22,6 +22,7 @@ export const LEAD_STATUSES = [
   'Won',
   'Lost',
   'Not Interested',
+  'Not on WhatsApp',
 ] as const;
 
 export const SERVICES_LIST = [

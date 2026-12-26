@@ -259,19 +259,31 @@ export const processWhatsAppWebhook = async (body: Record<string, unknown>): Pro
                 { status: 'Contacted', lastContactedDate: new Date() }
               );
             } else if (st.status === 'failed') {
-              // Revert to New if this lead has no delivered/read/inbound WhatsApp messages
-              const hasSuccessfulMsg = await WhatsAppMessage.exists({
-                lead: waMsg.lead,
-                $or: [
-                  { direction: 'inbound' },
-                  { status: { $in: ['delivered', 'read'] } },
-                ],
-              });
-              if (!hasSuccessfulMsg) {
+              const errCode = st.errors?.[0]?.code;
+              const isNotOnWhatsApp =
+                errCode === 131026 ||
+                /undeliverable|not on whatsapp|not registered/i.test(errDetail || '');
+
+              if (isNotOnWhatsApp) {
                 await Lead.updateOne(
-                  { _id: waMsg.lead, status: 'Contacted' },
-                  { status: 'New' }
+                  { _id: waMsg.lead, status: { $in: ['New', 'Contacted'] } },
+                  { status: 'Not on WhatsApp' }
                 );
+              } else {
+                // Revert to New if this lead has no delivered/read/inbound WhatsApp messages
+                const hasSuccessfulMsg = await WhatsAppMessage.exists({
+                  lead: waMsg.lead,
+                  $or: [
+                    { direction: 'inbound' },
+                    { status: { $in: ['delivered', 'read'] } },
+                  ],
+                });
+                if (!hasSuccessfulMsg) {
+                  await Lead.updateOne(
+                    { _id: waMsg.lead, status: 'Contacted' },
+                    { status: 'New' }
+                  );
+                }
               }
             }
           }
