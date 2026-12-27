@@ -17,9 +17,13 @@ import { getIntegrationsStatus } from '../services/integration.service';
 import { runScheduledAutomations } from '../services/automation.service';
 import { logAudit } from '../services/audit.service';
 import { sendEmail } from '../services/email.service';
+import { markUserActive } from '../services/socket.service';
 
 // --- NOTIFICATIONS ---
 export const listNotifications = asyncHandler(async (req: Request, res: Response) => {
+  if (req.query.active === '1') {
+    markUserActive(req.user?._id);
+  }
   const [notifications, unreadCount] = await Promise.all([
     Notification.find({ recipient: req.user?._id }).sort({ createdAt: -1 }).limit(50),
     Notification.countDocuments({ recipient: req.user?._id, isRead: false }),

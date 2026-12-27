@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -94,10 +94,31 @@ export const AppLayout: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const lastInteractionRef = useRef<number>(Date.now());
+
+  useEffect(() => {
+    const markActive = () => {
+      if (document.visibilityState === 'visible') {
+        lastInteractionRef.current = Date.now();
+      }
+    };
+    window.addEventListener('pointerdown', markActive, { passive: true });
+    window.addEventListener('keydown', markActive, { passive: true });
+    document.addEventListener('visibilitychange', markActive);
+    return () => {
+      window.removeEventListener('pointerdown', markActive);
+      window.removeEventListener('keydown', markActive);
+      document.removeEventListener('visibilitychange', markActive);
+    };
+  }, []);
+
   const { data: notifData } = useQuery({
     queryKey: ['notifications-count'],
     queryFn: async () => {
-      const res = await api.get('/system/notifications');
+      const isActivelyUsingCRM =
+        document.visibilityState === 'visible' &&
+        Date.now() - lastInteractionRef.current < 120_000;
+      const res = await api.get(`/system/notifications${isActivelyUsingCRM ? '?active=1' : ''}`);
       return res.data.data as { unreadCount: number };
     },
     refetchInterval: 30000,

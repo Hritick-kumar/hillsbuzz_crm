@@ -9,6 +9,7 @@ import { logActivity } from './audit.service';
 import { ActivityLog } from '../models/ActivityLog';
 import { CompanySetting } from '../models/CompanySetting';
 import { sendEmail } from './email.service';
+import { isAnyUserOnlineOnCRM } from './socket.service';
 import { Types } from 'mongoose';
 
 export const isWhatsAppConfigured = (): boolean => {
@@ -325,26 +326,27 @@ export const processWhatsAppWebhook = async (body: Record<string, unknown>): Pro
           status: 'received',
         });
 
-        // Send email alert to company email (e.g. info@hillsbuzz.com)
-        try {
-          const company = await CompanySetting.findOne()
-            .select('contactEmail companyName')
-            .lean<{ contactEmail?: string; companyName?: string }>();
-          const alertEmail = company?.contactEmail || 'info@hillsbuzz.com';
-          const senderLabel = lead
-            ? `${lead.personName}${lead.companyName ? ` (${lead.companyName})` : ''} [${lead.leadId}]`
-            : `+${fromDigits}`;
-          const safeText = textContent
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;');
-          const crmLeadsUrl = `${env.CLIENT_URL}/leads`;
+        // Send email alert to company email only when no user is currently active on the CRM
+        if (!isAnyUserOnlineOnCRM()) {
+          try {
+            const company = await CompanySetting.findOne()
+              .select('contactEmail companyName')
+              .lean<{ contactEmail?: string; companyName?: string }>();
+            const alertEmail = company?.contactEmail || 'info@hillsbuzz.com';
+            const senderLabel = lead
+              ? `${lead.personName}${lead.companyName ? ` (${lead.companyName})` : ''} [${lead.leadId}]`
+              : `+${fromDigits}`;
+            const safeText = textContent
+              .replace(/&/g, '&amp;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;');
+            const crmLeadsUrl = `${env.CLIENT_URL}/leads`;
 
-          await sendEmail({
-            to: alertEmail,
-            subject: `New WhatsApp Reply from ${senderLabel}`,
-            text: `New WhatsApp message received from ${senderLabel} (+${fromDigits}):\n\n"${textContent}"\n\nView in CRM: ${crmLeadsUrl}`,
-            html: `
+            await sendEmail({
+              to: alertEmail,
+              subject: `New WhatsApp Reply from ${senderLabel}`,
+              text: `New WhatsApp message received from ${senderLabel} (+${fromDigits}):\n\n"${textContent}"\n\nView in CRM: ${crmLeadsUrl}`,
+              html: `
               <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 16px; border: 1px solid #e2e8f0; border-radius: 8px;">
                 <h2 style="margin: 0 0 12px; color: #0f172a; font-size: 18px;">New WhatsApp Reply Received</h2>
                 <p style="margin: 0 0 8px; color: #334155;"><strong>From:</strong> ${senderLabel}</p>
@@ -355,11 +357,14 @@ export const processWhatsAppWebhook = async (body: Record<string, unknown>): Pro
                 </p>
               </div>
             `,
-            relatedEntityType: lead ? 'lead' : undefined,
-            relatedEntityId: lead?._id,
-          });
-        } catch (emailErr) {
-          logger.error({ err: emailErr, fromDigits }, 'Failed to send inbound WhatsApp email alert');
+              relatedEntityType: lead ? 'lead' : undefined,
+              relatedEntityId: lead?._id,
+            });
+          } catch (emailErr) {
+            logger.error({ err: emailErr, fromDigits }, 'Failed to send inbound WhatsApp email alert');
+          }
+        } else {
+          logger.info({ fromDigits }, 'Skipped inbound WhatsApp email alert (user active on CRM)');
         }
 
         if (lead) {

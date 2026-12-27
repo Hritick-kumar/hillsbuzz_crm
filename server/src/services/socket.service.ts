@@ -5,6 +5,21 @@ import { env } from '../config/env';
 import { logger } from '../config/logger';
 
 let io: SocketServer | null = null;
+const recentActiveUsers = new Map<string, number>();
+
+export const markUserActive = (userId?: string): void => {
+  if (!userId) return;
+  recentActiveUsers.set(userId, Date.now());
+};
+
+export const isAnyUserOnlineOnCRM = (): boolean => {
+  const cutoff = Date.now() - 90_000; // active within last 90 seconds
+  for (const [uid, lastSeen] of recentActiveUsers.entries()) {
+    if (lastSeen >= cutoff) return true;
+    recentActiveUsers.delete(uid);
+  }
+  return false;
+};
 
 export const initSocketServer = (httpServer: HttpServer): SocketServer => {
   io = new SocketServer(httpServer, {
@@ -32,6 +47,7 @@ export const initSocketServer = (httpServer: HttpServer): SocketServer => {
     const userId = socket.data.userId as string;
     if (userId) {
       socket.join(`user:${userId}`);
+      markUserActive(userId);
     }
     logger.debug({ userId, socketId: socket.id }, 'Socket client connected');
 
