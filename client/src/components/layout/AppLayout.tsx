@@ -142,7 +142,7 @@ export const AppLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex bg-background text-foreground">
+    <div className="h-[100dvh] overflow-hidden flex bg-background text-foreground">
       {/* Mobile Sidebar Overlay */}
       {sidebarOpen && (
         <div
@@ -153,7 +153,7 @@ export const AppLayout: React.FC = () => {
 
       {/* Left Sidebar — Sleek Dark Slate */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 border-r border-slate-800/80 bg-slate-950 text-slate-300 flex flex-col transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 border-r border-slate-800/80 bg-slate-950 text-slate-300 flex flex-col transition-transform duration-200 lg:static lg:h-full lg:shrink-0 lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -207,9 +207,9 @@ export const AppLayout: React.FC = () => {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         {/* Top Navigation */}
-        <header className="sticky top-0 z-30 h-14 border-b bg-card/95 backdrop-blur px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3">
+        <header className="shrink-0 z-30 h-14 border-b bg-card/95 backdrop-blur px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <button
               className="lg:hidden p-1.5 rounded-md border hover:bg-accent shrink-0"
@@ -340,7 +340,7 @@ export const AppLayout: React.FC = () => {
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 p-4 md:p-6 overflow-x-hidden">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-6">
           <Outlet />
         </main>
       </div>
