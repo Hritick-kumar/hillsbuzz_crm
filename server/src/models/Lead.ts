@@ -70,6 +70,7 @@ export interface ILead extends Document {
   convertedClient?: Types.ObjectId;
   convertedDeal?: Types.ObjectId;
   convertedAt?: Date;
+  previousStatus?: (typeof LEAD_STATUSES)[number];
   isDemo?: boolean;
   isDeleted: boolean;
   deletedAt?: Date;
@@ -114,6 +115,7 @@ const leadSchema = new Schema<ILead>(
     convertedClient: { type: Schema.Types.ObjectId, ref: 'Client' },
     convertedDeal: { type: Schema.Types.ObjectId, ref: 'Deal' },
     convertedAt: Date,
+    previousStatus: { type: String, enum: LEAD_STATUSES },
     isDemo: { type: Boolean, default: false },
     isDeleted: { type: Boolean, default: false },
     deletedAt: Date,

@@ -1,3 +1,4 @@
+import { RevertLead, Trash } from '@/components/RecordActions';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -36,6 +37,7 @@ interface LeadRecord {
   createdAt?: string;
   assignedTo?: { _id: string; fullName: string };
   convertedClient?: string;
+  convertedDeal?: string;
 }
 
 export const LeadsPage: React.FC = () => {
@@ -251,6 +253,7 @@ export const LeadsPage: React.FC = () => {
     mutationFn: (id: string) => api.post(`/leads/${id}/convert`, {}),
     onSuccess: () => {
       toast.success('Lead converted to Client and Deal!');
+      for (const key of ['deals-forecast', 'dashboard', 'leads-analytics']) qc.invalidateQueries({ queryKey: [key] });
       qc.invalidateQueries({ queryKey: ['leads'] });
       qc.invalidateQueries({ queryKey: ['clients'] });
       qc.invalidateQueries({ queryKey: ['deals'] });
@@ -264,7 +267,9 @@ export const LeadsPage: React.FC = () => {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/leads/${id}`),
     onSuccess: () => {
-      toast.success('Lead deleted');
+      toast.success('Lead moved to Trash');
+      qc.invalidateQueries({ queryKey: ['trash'] });
+      qc.invalidateQueries({ queryKey: ['leads-analytics'] });
       setDeleteTarget(null);
       qc.invalidateQueries({ queryKey: ['leads'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
@@ -381,6 +386,7 @@ export const LeadsPage: React.FC = () => {
           <p className="text-sm text-muted-foreground">Capture, qualify, and convert prospects into clients</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Trash section="leads" />
           <div className="inline-flex rounded-lg border bg-card p-0.5">
             <button
               onClick={() => setView('table')}
@@ -511,11 +517,14 @@ export const LeadsPage: React.FC = () => {
                   <Button variant="outline" size="sm" onClick={() => handleOpenEdit(l)}>
                     Edit
                   </Button>
+                  <RevertLead lead={l} />
                   {!l.convertedClient && l.status !== 'Lost' && (
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => convertMutation.mutate(l._id)}
+                      onClick={() => {
+                        if (window.confirm('Convert ' + l.personName + ' into a client and create a deal?')) convertMutation.mutate(l._id);
+                      }}
                       disabled={convertMutation.isPending}
                     >
                       <ArrowRightCircle className="h-3.5 w-3.5" />
@@ -527,7 +536,7 @@ export const LeadsPage: React.FC = () => {
                       size="sm"
                       onClick={() => setDeleteTarget(l)}
                       className="text-destructive border-destructive/30 hover:bg-destructive/10"
-                      title="Delete lead"
+                      title="Move lead to Trash"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
@@ -592,11 +601,14 @@ export const LeadsPage: React.FC = () => {
                       <Button variant="ghost" size="sm" onClick={() => handleOpenEdit(l)}>
                         Edit
                       </Button>
+                      <RevertLead lead={l} />
                       {!l.convertedClient && l.status !== 'Lost' && (
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => convertMutation.mutate(l._id)}
+                          onClick={() => {
+                        if (window.confirm('Convert ' + l.personName + ' into a client and create a deal?')) convertMutation.mutate(l._id);
+                      }}
                           disabled={convertMutation.isPending}
                         >
                           <ArrowRightCircle className="h-3.5 w-3.5 mr-1" /> Convert
@@ -607,7 +619,7 @@ export const LeadsPage: React.FC = () => {
                           variant="ghost"
                           size="sm"
                           onClick={() => setDeleteTarget(l)}
-                          title="Delete lead"
+                          title="Move lead to Trash"
                           className="text-destructive hover:text-destructive hover:bg-destructive/10"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -1196,11 +1208,11 @@ export const LeadsPage: React.FC = () => {
         )}
       </Modal>
 
-      {/* Delete Lead Confirmation Modal */}
+      {/* Move lead to Trash Confirmation Modal */}
       <Modal
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        title="Delete Lead"
+        title="Move lead to Trash"
         maxWidth="max-w-md"
       >
         {deleteTarget && (
@@ -1210,7 +1222,7 @@ export const LeadsPage: React.FC = () => {
               <strong className="text-foreground">
                 {deleteTarget.personName} ({deleteTarget.leadId})
               </strong>
-              ? This lead will be removed from your active list.
+              ? You can restore it from Trash. Linked clients and deals will stay unchanged.
             </p>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)}>
@@ -1222,7 +1234,7 @@ export const LeadsPage: React.FC = () => {
                 disabled={deleteMutation.isPending}
                 onClick={() => deleteMutation.mutate(deleteTarget._id)}
               >
-                {deleteMutation.isPending ? 'Deleting...' : 'Delete Lead'}
+                {deleteMutation.isPending ? 'Deleting...' : 'Move lead to Trash'}
               </Button>
             </div>
           </div>

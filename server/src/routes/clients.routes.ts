@@ -1,7 +1,9 @@
+import { protectLifecycle } from '../middleware/protectLifecycle';
 import { Router } from 'express';
 import { z } from 'zod';
 import {
   listClients,
+  restoreClient,
   getClientProfile,
   createClient,
   updateClient,
@@ -17,6 +19,8 @@ import { validate } from '../middleware/validate.middleware';
 const router = Router();
 router.use(authenticate);
 
+router.get('/trash', requirePermission('clients', 'view'), requirePermission('clients', 'delete'), listClients);
+router.post('/:id/restore', requirePermission('clients', 'delete'), restoreClient);
 router.get('/', requirePermission('clients', 'view'), listClients);
 router.get('/:id', requirePermission('clients', 'view'), getClientProfile);
 router.post(
@@ -52,7 +56,7 @@ router.post(
   }),
   createClient
 );
-router.put('/:id', requirePermission('clients', 'edit'), updateClient);
+router.put('/:id', protectLifecycle, requirePermission('clients', 'edit'), updateClient);
 router.delete('/:id', requirePermission('clients', 'delete'), deleteClient);
 
 router.post(

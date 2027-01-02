@@ -14,7 +14,7 @@ export const listDeals = asyncHandler(async (req: Request, res: Response) => {
   const search = (req.query.search as string) || '';
   const stage = req.query.stage as string | undefined;
 
-  const filter: Record<string, unknown> = { isDeleted: false };
+  const filter: Record<string, unknown> = { isDeleted: req.path === '/trash' };
   if (stage) filter.stage = stage;
   if (search) {
     filter.$or = [
@@ -27,7 +27,7 @@ export const listDeals = asyncHandler(async (req: Request, res: Response) => {
   const [deals, total] = await Promise.all([
     Deal.find(filter)
       .populate('client', 'clientId name')
-      .populate('lead', 'leadId personName')
+      .populate('lead', 'leadId personName convertedClient convertedDeal isDeleted')
       .populate('assignedTo', 'employeeId fullName')
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
@@ -75,6 +75,11 @@ export const updateDeal = asyncHandler(async (req: Request, res: Response) => {
     deal.wonAt = new Date();
     deal.probability = 100;
   }
+  if (deal.stage !== prevStage && deal.stage !== 'Won') {
+    deal.wonAt = undefined;
+    if (deal.stage === 'Lost') deal.probability = 0;
+    else if (prevStage === 'Lost' || prevStage === 'Won') deal.probability = req.body.probability ?? 50;
+  }
   await deal.save();
 
   await logActivity({
@@ -94,10 +99,21 @@ export const updateDeal = asyncHandler(async (req: Request, res: Response) => {
   return sendSuccess(res, populated, 'Deal updated');
 });
 
+export const restoreDeal = asyncHandler(async (req: Request, res: Response) => {
+  const restored = await Deal.findOneAndUpdate(
+    { _id: req.params.id, isDeleted: true },
+    { $set: { isDeleted: false }, $unset: { deletedAt: 1 } },
+    { new: true }
+  );
+  if (!restored) throw ApiError.notFound('Deal not found in trash');
+  await logAudit({ req, action: 'RESTORE_DEAL', module: 'deals', targetId: String(req.params.id) });
+  return sendSuccess(res, null, 'Deal restored');
+});
+
 export const deleteDeal = asyncHandler(async (req: Request, res: Response) => {
   const deal = await Deal.findOneAndUpdate(
     { _id: req.params.id, isDeleted: false },
-    { isDeleted: true },
+    { isDeleted: true, deletedAt: new Date() },
     { new: true }
   );
   if (!deal) throw ApiError.notFound('Deal not found');

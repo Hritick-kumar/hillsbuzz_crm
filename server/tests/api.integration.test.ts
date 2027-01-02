@@ -101,6 +101,10 @@ describe('HillsBuzz CRM Integration API Suite', () => {
       .post('/api/v1/auth/reset-password')
       .send({ token: resetToken, newPassword: 'NewDevPassword@2026!' });
     expect(reset.status).toBe(200);
+    // Password reset invalidates the earlier token. Exercise role checks with a valid session.
+    const login = await request(app).post('/api/v1/auth/login')
+      .send({ email: 'dev.test@hillsbuzz.com', password: 'NewDevPassword@2026!' }).expect(200);
+    devToken = login.body.data.accessToken;
   });
 
   it('Leads: creates, searches, filters, and converts a lead to Client & Deal', async () => {
@@ -294,5 +298,46 @@ describe('HillsBuzz CRM Integration API Suite', () => {
     );
     expect(res.status).toBe(200);
     expect(res.text).toBe('98765');
+  });
+
+  it('Reopens a conversion, restores trash and protects linked projects', async () => {
+    const auth = 'Bearer ' + adminToken;
+    const base = '/api/v1/';
+    const created = await request(app).post(base + 'leads').set('Authorization', auth).send({
+      personName: 'Test Reversal', phone: '9991234001', source: 'Website',
+      requiredService: 'Website Development', status: 'Qualified',
+    }).expect(201);
+    const path = base + 'leads/' + created.body.data._id;
+    const converted = await request(app).post(path + '/convert').set('Authorization', auth).send({}).expect(200);
+    const pair = { client: converted.body.data.client._id, deal: converted.body.data.deal._id };
+    const client = base + 'clients/' + pair.client;
+    const deal = base + 'deals/' + pair.deal;
+    await request(app).put(client).set('Authorization', auth).send({ status: 'On Hold' }).expect(200);
+    await request(app).put(deal).set('Authorization', auth).send({ stage: 'Negotiation' }).expect(200);
+    await request(app).post(path + '/revert').set('Authorization', 'Bearer ' + devToken).send(pair).expect(403);
+    await request(app).post(path + '/revert').set('Authorization', auth).send({ ...pair, deal: pair.client }).expect(409);
+    const result = await request(app).post(path + '/revert').set('Authorization', auth).send(pair).expect(200);
+    expect(result.body.data.status).toBe('Qualified');
+    await request(app).post(path + '/revert').set('Authorization', auth).send(pair).expect(409);
+    const reopened = await request(app).get(path).set('Authorization', auth).expect(200);
+    expect(reopened.body.data.lead.convertedClient).toBeUndefined();
+    await request(app).delete(path).set('Authorization', auth).expect(200);
+    for (const url of [path, client, deal]) {
+      const [section, id] = url.slice(base.length).split('/');
+      const trash = await request(app).get(base + section + '/trash').set('Authorization', auth).expect(200);
+      expect(trash.body.data.some((row: { _id: string }) => row._id === id)).toBe(true);
+      await request(app).post(url + '/restore').set('Authorization', auth).expect(200);
+      await request(app).post(url + '/restore').set('Authorization', auth).expect(404);
+    }
+    const profile = await request(app).get(client).set('Authorization', auth).expect(200);
+    expect(profile.body.data.client.status).toBe('On Hold');
+    expect(profile.body.data.deals[0].stage).toBe('Negotiation');
+    await request(app).delete(deal).set('Authorization', auth).expect(200);
+    await request(app).delete(client).set('Authorization', auth).expect(200);
+    const second = await request(app).post(path + '/convert').set('Authorization', auth).send({}).expect(200);
+    const updated = { client: second.body.data.client._id, deal: second.body.data.deal._id };
+    await request(app).post(base + 'deals/' + updated.deal + '/convert-to-project').set('Authorization', auth).send({}).expect(201);
+    await request(app).post(path + '/revert').set('Authorization', auth).send(updated).expect(409);
+    await request(app).get(base + 'clients/' + updated.client).set('Authorization', auth).expect(200);
   });
 });

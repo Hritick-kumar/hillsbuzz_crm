@@ -1,7 +1,9 @@
+import { protectLifecycle } from '../middleware/protectLifecycle';
 import { Router } from 'express';
 import { z } from 'zod';
 import {
   listDeals,
+  restoreDeal,
   createDeal,
   updateDeal,
   deleteDeal,
@@ -16,6 +18,8 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/forecast', requirePermission('deals', 'view'), getSalesForecast);
+router.get('/trash', requirePermission('deals', 'view'), requirePermission('deals', 'delete'), listDeals);
+router.post('/:id/restore', requirePermission('deals', 'delete'), restoreDeal);
 router.get('/', requirePermission('deals', 'view'), listDeals);
 router.post(
   '/',
@@ -37,7 +41,7 @@ router.post(
   }),
   createDeal
 );
-router.put('/:id', requirePermission('deals', 'edit'), updateDeal);
+router.put('/:id', protectLifecycle, requirePermission('deals', 'edit'), updateDeal);
 router.delete('/:id', requirePermission('deals', 'delete'), deleteDeal);
 router.post('/:id/convert-to-project', requirePermission('deals', 'edit'), convertDealToProject);
 

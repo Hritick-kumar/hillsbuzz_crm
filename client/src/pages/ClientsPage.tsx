@@ -1,3 +1,4 @@
+import { Archive, ClientStatus, RevertLead, Trash, type Conversion } from '@/components/RecordActions';
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Search, Eye, UserPlus } from 'lucide-react';
@@ -16,6 +17,7 @@ const CLIENT_TYPES = ['Indian Client', 'International Client', 'Individual', 'Bu
 interface ClientRecord {
   _id: string;
   clientId: string;
+  leadSource?: Conversion;
   name: string;
   primaryContactName: string;
   email: string;
@@ -96,9 +98,10 @@ export const ClientsPage: React.FC = () => {
           <h1 className="text-2xl font-bold">Clients & Contacts</h1>
           <p className="text-sm text-muted-foreground">Centralized client directory with 360-degree history</p>
         </div>
+        <div className="flex gap-2"><Trash section="clients" />
         <Button size="sm" onClick={() => setModalOpen(true)}>
           <Plus className="h-4 w-4 mr-1" /> Add Client
-        </Button>
+        </Button></div>
       </div>
 
       <Card>
@@ -130,7 +133,7 @@ export const ClientsPage: React.FC = () => {
                   <th className="px-4 py-3 text-left">Type</th>
                   <th className="px-4 py-3 text-left">GSTIN / Country</th>
                   <th className="px-4 py-3 text-left">Status</th>
-                  <th className="px-4 py-3 text-right">Profile</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -146,11 +149,15 @@ export const ClientsPage: React.FC = () => {
                     </td>
                     <td className="px-4 py-3 text-xs">{c.clientType}</td>
                     <td className="px-4 py-3 text-xs">{c.gstin || c.country}</td>
-                    <td className="px-4 py-3"><Badge variant={statusVariant(c.status)}>{c.status}</Badge></td>
+                    <td className="px-4 py-3"><ClientStatus id={c._id} name={c.name} status={c.status} /></td>
                     <td className="px-4 py-3 text-right">
+                      <div className="flex flex-wrap justify-end gap-1">
                       <Button variant="outline" size="sm" onClick={() => setProfileId(c._id)}>
                         <Eye className="h-3.5 w-3.5 mr-1" /> 360° View
                       </Button>
+                      <RevertLead lead={c.leadSource} client={c._id} />
+                      <Archive section="clients" id={c._id} name={c.name} />
+                      </div>
                     </td>
                   </tr>
                 ))}

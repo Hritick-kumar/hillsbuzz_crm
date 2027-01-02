@@ -1,3 +1,5 @@
+import { Archive, RevertLead, Trash, type Conversion } from '@/components/RecordActions';
+import { useAuth } from '@/context/AuthContext';
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, FolderPlus } from 'lucide-react';
@@ -24,9 +26,11 @@ interface DealRecord {
   client?: { _id: string; name: string };
   assignedTo?: { _id: string; fullName: string };
   convertedProject?: string;
+  lead?: Conversion;
 }
 
 export const DealsPage: React.FC = () => {
+  const { hasPermission } = useAuth();
   const qc = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState({
@@ -65,9 +69,11 @@ export const DealsPage: React.FC = () => {
   });
 
   const updateStageMutation = useMutation({
+    onError: () => toast.error('Could not update the deal stage.'),
     mutationFn: ({ id, stage }: { id: string; stage: string }) => api.put(`/deals/${id}`, { stage }),
     onSuccess: () => {
       toast.success('Deal stage updated');
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
       qc.invalidateQueries({ queryKey: ['deals'] });
       qc.invalidateQueries({ queryKey: ['deals-forecast'] });
     },
@@ -95,9 +101,10 @@ export const DealsPage: React.FC = () => {
           <h1 className="text-2xl font-bold">Sales & Deals Pipeline</h1>
           <p className="text-sm text-muted-foreground">Track opportunities, forecasts, and deal conversions</p>
         </div>
+        <div className="flex gap-2"><Trash section="deals" />
         <Button size="sm" onClick={() => setModalOpen(true)}>
           <Plus className="h-4 w-4 mr-1" /> Create Deal
-        </Button>
+        </Button></div>
       </div>
 
       {/* Forecasting Cards */}
@@ -143,13 +150,19 @@ export const DealsPage: React.FC = () => {
                       <Badge variant={statusVariant(d.stage)}>{d.probability}%</Badge>
                     </div>
                     <p className="text-sm font-bold text-primary">{formatINR(d.value)}</p>
+                    <label className="block text-xs font-medium">Deal stage
                     <Select
-                      className="h-7 text-xs"
+                      disabled={!hasPermission('deals', 'edit') || updateStageMutation.isPending}
+                      className="mt-1 h-9 text-sm"
                       value={d.stage}
                       onChange={(e) => updateStageMutation.mutate({ id: d._id, stage: e.target.value })}
                     >
                       {STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
-                    </Select>
+                    </Select></label>
+                    <div className="flex flex-wrap gap-1">
+                      <RevertLead lead={d.lead} deal={d._id} />
+                      <Archive section="deals" id={d._id} name={d.title} />
+                    </div>
                     {d.client && !d.convertedProject && d.stage === 'Won' && (
                       <Button
                         size="sm"

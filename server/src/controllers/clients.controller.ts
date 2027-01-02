@@ -24,7 +24,7 @@ export const listClients = asyncHandler(async (req: Request, res: Response) => {
   const status = req.query.status as string | undefined;
   const clientType = req.query.clientType as string | undefined;
 
-  const filter: Record<string, unknown> = { isDeleted: false };
+  const filter: Record<string, unknown> = { isDeleted: req.path === '/trash' };
   if (status) filter.status = status;
   if (clientType) filter.clientType = clientType;
   if (search) {
@@ -39,6 +39,7 @@ export const listClients = asyncHandler(async (req: Request, res: Response) => {
 
   const [clients, total] = await Promise.all([
     Client.find(filter)
+      .populate('leadSource', 'convertedClient convertedDeal isDeleted')
       .populate('accountManager', 'employeeId fullName email')
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
@@ -158,10 +159,21 @@ export const updateClient = asyncHandler(async (req: Request, res: Response) => 
   return sendSuccess(res, client, 'Client updated successfully');
 });
 
+export const restoreClient = asyncHandler(async (req: Request, res: Response) => {
+  const restored = await Client.findOneAndUpdate(
+    { _id: req.params.id, isDeleted: true },
+    { $set: { isDeleted: false }, $unset: { deletedAt: 1 } },
+    { new: true }
+  );
+  if (!restored) throw ApiError.notFound('Client not found in trash');
+  await logAudit({ req, action: 'RESTORE_CLIENT', module: 'clients', targetId: String(req.params.id) });
+  return sendSuccess(res, null, 'Client restored');
+});
+
 export const deleteClient = asyncHandler(async (req: Request, res: Response) => {
   const client = await Client.findOneAndUpdate(
     { _id: req.params.id, isDeleted: false },
-    { isDeleted: true },
+    { isDeleted: true, deletedAt: new Date() },
     { new: true }
   );
   if (!client) throw ApiError.notFound('Client not found');

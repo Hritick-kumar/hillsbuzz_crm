@@ -28,6 +28,7 @@ export interface IDeal extends Document {
   convertedProject?: Types.ObjectId;
   isDemo?: boolean;
   isDeleted: boolean;
+  deletedAt?: Date;
   createdBy?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -52,6 +53,7 @@ const dealSchema = new Schema<IDeal>(
     convertedProject: { type: Schema.Types.ObjectId, ref: 'Project' },
     isDemo: { type: Boolean, default: false },
     isDeleted: { type: Boolean, default: false },
+    deletedAt: Date,
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true }

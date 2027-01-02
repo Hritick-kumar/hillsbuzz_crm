@@ -1,3 +1,4 @@
+import { undoConversion } from '../services/undoConversion';
 import { Request, Response } from 'express';
 import * as XLSX from 'xlsx';
 import { Lead } from '../models/Lead';
@@ -31,7 +32,7 @@ export const listLeads = asyncHandler(async (req: Request, res: Response) => {
   const sortBy = (req.query.sortBy as string) || 'createdAt';
   const sortOrder = req.query.sortOrder === 'asc' ? 1 : -1;
 
-  const filter: Record<string, unknown> = { isDeleted: false };
+  const filter: Record<string, unknown> = { isDeleted: req.path === '/trash' };
   if (status) filter.status = status;
   if (source) filter.source = source;
   if (priority) filter.priority = priority;
@@ -167,6 +168,17 @@ export const updateLead = asyncHandler(async (req: Request, res: Response) => {
   return sendSuccess(res, populated, 'Lead updated successfully');
 });
 
+export const restoreLead = asyncHandler(async (req: Request, res: Response) => {
+  const restored = await Lead.findOneAndUpdate(
+    { _id: req.params.id, isDeleted: true },
+    { $set: { isDeleted: false }, $unset: { deletedAt: 1 } },
+    { new: true }
+  );
+  if (!restored) throw ApiError.notFound('Lead not found in trash');
+  await logAudit({ req, action: 'RESTORE_LEAD', module: 'leads', targetId: String(req.params.id) });
+  return sendSuccess(res, null, 'Lead restored');
+});
+
 export const deleteLead = asyncHandler(async (req: Request, res: Response) => {
   const lead = await Lead.findOneAndUpdate(
     { _id: req.params.id, isDeleted: false },
@@ -209,6 +221,17 @@ export const bulkAssignLeads = asyncHandler(async (req: Request, res: Response) 
     { $set: { assignedTo } }
   );
   return sendSuccess(res, { updated: leadIds.length }, 'Leads assigned successfully');
+});
+
+export const revertLead = asyncHandler(async (req: Request, res: Response) => {
+  const result = await undoConversion(String(req.params.id), req.body?.client, req.body?.deal);
+  await logActivity({
+    entityType: 'lead', entityId: String(req.params.id), action: 'CONVERSION_REVERTED',
+    description: 'Reopened as ' + result.status + '. Archived ' + result.clientId + ' and ' + result.dealId,
+    performedBy: req.user?._id,
+  });
+  await logAudit({ req, action: 'REVERT_CONVERSION', module: 'leads', targetId: String(req.params.id) });
+  return sendSuccess(res, result, 'Lead reopened');
 });
 
 export const convertLead = asyncHandler(async (req: Request, res: Response) => {
@@ -260,6 +283,7 @@ export const convertLead = asyncHandler(async (req: Request, res: Response) => {
     createdBy: req.user?._id,
   });
 
+  lead.previousStatus = lead.status;
   lead.status = 'Won';
   lead.convertedClient = client._id as never;
   lead.convertedDeal = deal._id as never;

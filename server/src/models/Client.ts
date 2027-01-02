@@ -43,6 +43,7 @@ export interface IClient extends Document {
   leadSource?: Types.ObjectId;
   isDemo?: boolean;
   isDeleted: boolean;
+  deletedAt?: Date;
   createdBy?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -83,6 +84,7 @@ const clientSchema = new Schema<IClient>(
     leadSource: { type: Schema.Types.ObjectId, ref: 'Lead' },
     isDemo: { type: Boolean, default: false },
     isDeleted: { type: Boolean, default: false },
+    deletedAt: Date,
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true }

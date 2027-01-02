@@ -1,8 +1,10 @@
+import { protectLifecycle } from '../middleware/protectLifecycle';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import {
   listLeads,
+  restoreLead,
   getLeadById,
   createLead,
   updateLead,
@@ -10,6 +12,7 @@ import {
   addLeadNote,
   bulkAssignLeads,
   convertLead,
+  revertLead,
   getLeadAnalytics,
   exportLeads,
   parseImportLeads,
@@ -43,6 +46,8 @@ router.post(
   bulkAssignLeads
 );
 
+router.get('/trash', requirePermission('leads', 'view'), requirePermission('leads', 'delete'), listLeads);
+router.post('/:id/restore', requirePermission('leads', 'delete'), restoreLead);
 router.get('/', requirePermission('leads', 'view'), listLeads);
 router.get('/:id', requirePermission('leads', 'view'), getLeadById);
 router.post(
@@ -73,7 +78,7 @@ router.post(
   }),
   createLead
 );
-router.put('/:id', requirePermission('leads', 'edit'), updateLead);
+router.put('/:id', protectLifecycle, requirePermission('leads', 'edit'), updateLead);
 router.delete('/:id', requirePermission('leads', 'delete'), deleteLead);
 router.post(
   '/:id/notes',
@@ -81,6 +86,8 @@ router.post(
   validate({ body: z.object({ content: z.string().min(1) }) }),
   addLeadNote
 );
+router.post('/:id/revert', requirePermission('leads', 'edit'),
+  requirePermission('clients', 'delete'), requirePermission('deals', 'delete'), revertLead);
 router.post('/:id/convert', requirePermission('leads', 'edit'), convertLead);
 router.get('/:id/whatsapp-messages', requirePermission('leads', 'view'), getLeadWhatsAppMessages);
 router.post(
