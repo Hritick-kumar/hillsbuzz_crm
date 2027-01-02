@@ -39,6 +39,12 @@ interface LeadRecord {
   assignedTo?: { _id: string; fullName: string };
   convertedClient?: string;
   convertedDeal?: string;
+  notes?: Array<{
+    _id?: string;
+    content: string;
+    createdBy?: { name?: string; email?: string } | string;
+    createdAt?: string;
+  }>;
 }
 
 export const LeadsPage: React.FC = () => {
@@ -301,10 +307,13 @@ export const LeadsPage: React.FC = () => {
 
   const addNoteMutation = useMutation({
     mutationFn: ({ id, content }: { id: string; content: string }) => api.post(`/leads/${id}/notes`, { content }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success('Note added');
       setNoteText('');
-      setNoteModalLead(null);
+      const updatedNotes = res.data?.data;
+      if (Array.isArray(updatedNotes)) {
+        setNoteModalLead((prev) => (prev ? { ...prev, notes: updatedNotes } : prev));
+      }
       qc.invalidateQueries({ queryKey: ['leads'] });
     },
   });
@@ -561,8 +570,11 @@ export const LeadsPage: React.FC = () => {
                       >
                         <Send className="h-3.5 w-3.5 mr-1" /> WhatsApp
                       </Button>
-                      <Button variant="outline" size="sm" onClick={() => setNoteModalLead(l)}>
+                      <Button variant="outline" size="sm" onClick={() => setNoteModalLead(l)} title="View / Add notes">
                         <MessageSquare className="h-3.5 w-3.5" />
+                        {(l.notes?.length || 0) > 0 && (
+                          <span className="ml-1 text-[10px] font-semibold">{l.notes?.length}</span>
+                        )}
                       </Button>
                       <Button variant="outline" size="sm" onClick={() => handleOpenEdit(l)}>
                         Edit
@@ -622,6 +634,15 @@ export const LeadsPage: React.FC = () => {
                       <p className="text-xs text-muted-foreground">
                         {l.leadId} {l.companyName ? `• ${l.companyName}` : ''}
                       </p>
+                      {l.notes && l.notes.length > 0 && (
+                        <p
+                          className="text-[11px] text-muted-foreground/90 truncate max-w-[240px] mt-0.5 cursor-pointer hover:text-foreground"
+                          onClick={() => setNoteModalLead(l)}
+                          title={l.notes[l.notes.length - 1].content}
+                        >
+                          Note: {l.notes[l.notes.length - 1].content}
+                        </p>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-xs">
                       <p>{l.phone}</p>
@@ -658,8 +679,11 @@ export const LeadsPage: React.FC = () => {
                           >
                             <Send className="h-3.5 w-3.5" />
                           </Button>
-                          <Button variant="ghost" size="sm" onClick={() => setNoteModalLead(l)} title="Add note">
+                          <Button variant="ghost" size="sm" onClick={() => setNoteModalLead(l)} title="View / Add notes">
                             <MessageSquare className="h-3.5 w-3.5" />
+                            {(l.notes?.length || 0) > 0 && (
+                              <span className="ml-1 text-[10px] font-semibold text-primary">{l.notes?.length}</span>
+                            )}
                           </Button>
                           <Button variant="ghost" size="sm" onClick={() => handleOpenEdit(l)}>
                             Edit
@@ -890,32 +914,60 @@ export const LeadsPage: React.FC = () => {
         </form>
       </Modal>
 
-      {/* Add Note Modal */}
+      {/* Notes History & Add Note Modal */}
       <Modal
         open={Boolean(noteModalLead)}
         onClose={() => setNoteModalLead(null)}
-        title={`Add Note — ${noteModalLead?.personName}`}
+        title={`Notes — ${noteModalLead?.personName}`}
       >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (noteModalLead && noteText.trim()) {
-              addNoteMutation.mutate({ id: noteModalLead._id, content: noteText });
-            }
-          }}
-          className="space-y-4"
-        >
-          <Input
-            required
-            placeholder="Enter call summary or follow-up note..."
-            value={noteText}
-            onChange={(e) => setNoteText(e.target.value)}
-          />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setNoteModalLead(null)}>Cancel</Button>
-            <Button type="submit">Add Note</Button>
+        <div className="space-y-4">
+          <div className="rounded-lg border bg-muted/20 p-3 max-h-60 overflow-y-auto space-y-2.5">
+            {!noteModalLead?.notes || noteModalLead.notes.length === 0 ? (
+              <p className="text-xs text-muted-foreground text-center py-3">
+                No notes yet for this lead.
+              </p>
+            ) : (
+              [...noteModalLead.notes].reverse().map((note, idx) => {
+                const author =
+                  typeof note.createdBy === 'object' && note.createdBy?.name
+                    ? note.createdBy.name
+                    : 'Team Member';
+                return (
+                  <div key={note._id || idx} className="rounded-md border bg-card p-2.5 text-xs space-y-1">
+                    <p className="text-foreground whitespace-pre-wrap">{note.content}</p>
+                    <p className="text-[10px] text-muted-foreground">
+                      {author} {note.createdAt ? `• ${formatDateIN(note.createdAt)}` : ''}
+                    </p>
+                  </div>
+                );
+              })
+            )}
           </div>
-        </form>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (noteModalLead && noteText.trim()) {
+                addNoteMutation.mutate({ id: noteModalLead._id, content: noteText });
+              }
+            }}
+            className="space-y-3"
+          >
+            <Textarea
+              required
+              rows={3}
+              placeholder="Enter call summary or follow-up note..."
+              value={noteText}
+              onChange={(e) => setNoteText(e.target.value)}
+            />
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setNoteModalLead(null)}>Close</Button>
+              <Button type="submit" disabled={addNoteMutation.isPending}>
+                {addNoteMutation.isPending ? 'Saving...' : 'Add Note'}
+              </Button>
+            </div>
+          </form>
+        </div>
       </Modal>
 
       {/* Smart Lead File Import & Converter Modal */}

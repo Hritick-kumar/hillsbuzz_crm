@@ -6,6 +6,9 @@ import { CompanySetting } from '../models/CompanySetting';
 import { WhatsAppMessage } from '../models/WhatsAppMessage';
 import { ActivityLog } from '../models/ActivityLog';
 import { createNotification, notifyRoleUsers } from './notification.service';
+import { sendEmail } from './email.service';
+import { isAnyUserOnlineOnCRM } from './socket.service';
+import { env } from '../config/env';
 import { getNextSequence } from '../utils/sequence';
 import { Types } from 'mongoose';
 
@@ -64,30 +67,68 @@ export const runScheduledAutomations = async (): Promise<{
   // 1. Lead follow-up reminders (prevent duplicate execution with followUpReminderSent)
   const staleLeads = await Lead.find({
     isDeleted: false,
-    status: { $in: ['New', 'Contacted', 'Qualified'] },
     followUpReminderSent: { $ne: true },
     $or: [
-      { nextFollowUpDate: { $lte: now } },
-      { lastContactedDate: { $lte: cutoffDate } },
-      { lastContactedDate: { $exists: false }, createdAt: { $lte: cutoffDate } },
+      {
+        status: { $in: ['New', 'Contacted', 'Qualified', 'Proposal Sent', 'Negotiation'] },
+        nextFollowUpDate: { $lte: now },
+      },
+      {
+        status: { $in: ['New', 'Contacted', 'Qualified'] },
+        lastContactedDate: { $lte: cutoffDate },
+      },
+      {
+        status: { $in: ['New', 'Contacted', 'Qualified'] },
+        lastContactedDate: { $exists: false },
+        createdAt: { $lte: cutoffDate },
+      },
     ],
   }).limit(50);
 
   let followUpCount = 0;
   for (const lead of staleLeads) {
+    const leadLink = `/leads?leadId=${lead._id}`;
+    const msgText = `Follow-up due for ${lead.leadId} (${lead.personName}${lead.phone ? ` • ${lead.phone}` : ''}).`;
+    let recipientEmail = settings?.contactEmail || 'info@hillsbuzz.com';
+    let notifiedAssigned = false;
+
     if (lead.assignedTo) {
-      const emp = await Employee.findById(lead.assignedTo).select('user');
+      const emp = await Employee.findById(lead.assignedTo).select('user email fullName');
+      if (emp?.email) recipientEmail = emp.email;
       if (emp?.user) {
         await createNotification({
           recipient: emp.user,
           title: 'Lead Follow-up Reminder',
-          message: `Lead ${lead.leadId} (${lead.personName}) needs a follow-up.`,
+          message: msgText,
           type: 'warning',
           category: 'lead',
-          link: `/leads`,
+          link: leadLink,
         });
+        notifiedAssigned = true;
       }
     }
+
+    if (!notifiedAssigned) {
+      await notifyRoleUsers(['super_admin', 'director', 'sales_manager'], {
+        title: 'Lead Follow-up Reminder',
+        message: msgText,
+        type: 'warning',
+        category: 'lead',
+        link: leadLink,
+      });
+    }
+
+    if (!isAnyUserOnlineOnCRM()) {
+      await sendEmail({
+        to: recipientEmail,
+        subject: `Follow-up Reminder: ${lead.personName} (${lead.leadId})`,
+        text: `${msgText}\n\nOpen lead: ${env.CLIENT_URL}${leadLink}`,
+        html: `<p>${msgText}</p><p><a href="${env.CLIENT_URL}${leadLink}">Open Lead in CRM</a></p>`,
+        relatedEntityType: 'lead',
+        relatedEntityId: lead._id as Types.ObjectId,
+      });
+    }
+
     lead.followUpReminderSent = true;
     await lead.save();
     followUpCount++;
