@@ -302,7 +302,7 @@ export const convertLead = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const getLeadAnalytics = asyncHandler(async (_req: Request, res: Response) => {
-  const [bySource, byStatus] = await Promise.all([
+  const [bySource, byStatus, deletedCount] = await Promise.all([
     Lead.aggregate([
       { $match: { isDeleted: false } },
       {
@@ -319,9 +319,10 @@ export const getLeadAnalytics = asyncHandler(async (_req: Request, res: Response
       { $match: { isDeleted: false } },
       { $group: { _id: '$status', count: { $sum: 1 } } },
     ]),
+    Lead.countDocuments({ isDeleted: true }),
   ]);
 
-  return sendSuccess(res, { bySource, byStatus }, 'Lead analytics retrieved');
+  return sendSuccess(res, { bySource, byStatus, deletedCount }, 'Lead analytics retrieved');
 });
 
 export const exportLeads = asyncHandler(async (_req: Request, res: Response) => {

@@ -38,7 +38,7 @@ export interface IClient extends Document {
   industry?: string;
   clientType: (typeof CLIENT_TYPES)[number];
   accountManager?: Types.ObjectId;
-  status: 'Active' | 'Inactive' | 'On Hold' | 'Churned';
+  status: 'Active' | 'Inactive' | 'On Hold' | 'Closed';
   internalNotes?: string;
   leadSource?: Types.ObjectId;
   isDemo?: boolean;
@@ -79,7 +79,7 @@ const clientSchema = new Schema<IClient>(
     industry: { type: String, trim: true },
     clientType: { type: String, enum: CLIENT_TYPES, default: 'Indian Client' },
     accountManager: { type: Schema.Types.ObjectId, ref: 'Employee' },
-    status: { type: String, enum: ['Active', 'Inactive', 'On Hold', 'Churned'], default: 'Active' },
+    status: { type: String, enum: ['Active', 'Inactive', 'On Hold', 'Closed'], default: 'Active' },
     internalNotes: String,
     leadSource: { type: Schema.Types.ObjectId, ref: 'Lead' },
     isDemo: { type: Boolean, default: false },

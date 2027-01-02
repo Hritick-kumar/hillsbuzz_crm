@@ -41,7 +41,7 @@ export function statusVariant(status?: string): BadgeProps['variant'] {
   if (['pending', 'in progress', 'partially paid', 'waiting for client', 'on hold', 'negotiation', 'proposal', 'proposal sent', 'testing', 'half day'].includes(s)) {
     return 'warning';
   }
-  if (['not on whatsapp', 'not interested'].includes(s)) {
+  if (['not on whatsapp', 'not interested', 'closed'].includes(s)) {
     return 'secondary';
   }
   return 'default';

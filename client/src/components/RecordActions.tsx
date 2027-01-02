@@ -124,6 +124,6 @@ export function ClientStatus({ id, status, name }: { id: string; status: string;
         onSuccess: () => toast.success('Client status updated'),
       });
     }}>
-    {['Active', 'Inactive', 'On Hold', 'Churned'].map(value => <option key={value}>{value}</option>)}
+    {['Active', 'Inactive', 'On Hold', 'Closed'].map(value => <option key={value}>{value}</option>)}
   </Select>;
 }

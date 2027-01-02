@@ -2,7 +2,7 @@ import { RevertLead, Trash } from '@/components/RecordActions';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search, Download, Upload, LayoutGrid, List, ArrowRightCircle, MessageSquare, Trash2, Send } from 'lucide-react';
+import { Plus, Search, Download, Upload, LayoutGrid, List, ArrowRightCircle, MessageSquare, Trash2, Send, RotateCcw } from 'lucide-react';
 import { api } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -35,6 +35,7 @@ interface LeadRecord {
   status: string;
   nextFollowUpDate?: string;
   createdAt?: string;
+  deletedAt?: string;
   assignedTo?: { _id: string; fullName: string };
   convertedClient?: string;
   convertedDeal?: string;
@@ -105,18 +106,21 @@ export const LeadsPage: React.FC = () => {
     nextFollowUpDate: '',
   });
 
+  const isDeletedTab = statusFilter === '__DELETED__';
+
   const { data: leadsResp, isLoading } = useQuery({
     queryKey: ['leads', page, view, search, statusFilter, sourceFilter, priorityFilter, cityFilter],
     queryFn: async () => {
       const p = new URLSearchParams();
       if (search) p.set('search', search);
-      if (statusFilter) p.set('status', statusFilter);
+      if (statusFilter && !isDeletedTab) p.set('status', statusFilter);
       if (sourceFilter) p.set('source', sourceFilter);
       if (priorityFilter) p.set('priority', priorityFilter);
       if (cityFilter) p.set('city', cityFilter);
       p.set('page', view === 'kanban' ? '1' : String(page));
       p.set('limit', view === 'kanban' ? '100' : '20');
-      return (await api.get(`/leads?${p.toString()}`)).data;
+      const endpoint = isDeletedTab ? '/leads/trash' : '/leads';
+      return (await api.get(`${endpoint}?${p.toString()}`)).data;
     },
   });
 
@@ -124,6 +128,7 @@ export const LeadsPage: React.FC = () => {
     queryKey: ['leads-analytics'],
     queryFn: async () => (await api.get('/leads/analytics')).data.data as {
       byStatus: Array<{ _id: string; count: number }>;
+      deletedCount?: number;
     },
   });
 
@@ -276,6 +281,20 @@ export const LeadsPage: React.FC = () => {
     },
     onError: (err: unknown) => {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Failed to delete lead';
+      toast.error(msg);
+    },
+  });
+
+  const restoreMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/leads/${id}/restore`, {}),
+    onSuccess: () => {
+      toast.success('Lead restored to active list');
+      qc.invalidateQueries({ queryKey: ['leads'] });
+      qc.invalidateQueries({ queryKey: ['leads-analytics'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Failed to restore lead';
       toast.error(msg);
     },
   });
@@ -437,7 +456,26 @@ export const LeadsPage: React.FC = () => {
             </button>
           );
         })}
+        {hasPermission('leads', 'delete') && (
+          <button
+            onClick={() => { setStatusFilter('__DELETED__'); setView('table'); setPage(1); }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors flex items-center gap-1 ${
+              isDeletedTab
+                ? 'bg-destructive text-destructive-foreground shadow-sm'
+                : 'bg-card border text-destructive hover:bg-destructive/10'
+            }`}
+          >
+            <Trash2 className="h-3 w-3" />
+            Deleted {(leadAnalytics?.deletedCount || 0) > 0 ? `(${leadAnalytics?.deletedCount})` : ''}
+          </button>
+        )}
       </div>
+
+      {isDeletedTab && (
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+          Deleted leads stay here for <strong>7 days</strong> and are then permanently hard-deleted automatically. Click <strong>Restore</strong> to bring a lead back.
+        </div>
+      )}
 
       {/* Filters */}
       <Card>
@@ -503,43 +541,57 @@ export const LeadsPage: React.FC = () => {
                   <p>Added: {formatDateIN(l.createdAt)}{l.nextFollowUpDate ? ` • Follow-up: ${formatDateIN(l.nextFollowUpDate)}` : ''}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openWhatsAppModal(l)}
-                    className="text-emerald-600 border-emerald-500/30 hover:bg-emerald-500/10 flex-1"
-                  >
-                    <Send className="h-3.5 w-3.5 mr-1" /> WhatsApp
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={() => setNoteModalLead(l)}>
-                    <MessageSquare className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={() => handleOpenEdit(l)}>
-                    Edit
-                  </Button>
-                  <RevertLead lead={l} />
-                  {!l.convertedClient && l.status !== 'Lost' && (
+                  {isDeletedTab ? (
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => {
-                        if (window.confirm('Convert ' + l.personName + ' into a client and create a deal?')) convertMutation.mutate(l._id);
-                      }}
-                      disabled={convertMutation.isPending}
+                      onClick={() => restoreMutation.mutate(l._id)}
+                      disabled={restoreMutation.isPending}
+                      className="flex-1"
                     >
-                      <ArrowRightCircle className="h-3.5 w-3.5" />
+                      <RotateCcw className="h-3.5 w-3.5 mr-1" /> Restore Lead
                     </Button>
-                  )}
-                  {hasPermission('leads', 'delete') && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setDeleteTarget(l)}
-                      className="text-destructive border-destructive/30 hover:bg-destructive/10"
-                      title="Move lead to Trash"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                  ) : (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openWhatsAppModal(l)}
+                        className="text-emerald-600 border-emerald-500/30 hover:bg-emerald-500/10 flex-1"
+                      >
+                        <Send className="h-3.5 w-3.5 mr-1" /> WhatsApp
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => setNoteModalLead(l)}>
+                        <MessageSquare className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => handleOpenEdit(l)}>
+                        Edit
+                      </Button>
+                      <RevertLead lead={l} />
+                      {!l.convertedClient && l.status !== 'Lost' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            if (window.confirm('Convert ' + l.personName + ' into a client and create a deal?')) convertMutation.mutate(l._id);
+                          }}
+                          disabled={convertMutation.isPending}
+                        >
+                          <ArrowRightCircle className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                      {hasPermission('leads', 'delete') && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setDeleteTarget(l)}
+                          className="text-destructive border-destructive/30 hover:bg-destructive/10"
+                          title="Move lead to Trash"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </>
                   )}
                 </div>
               </Card>
@@ -586,44 +638,57 @@ export const LeadsPage: React.FC = () => {
                     <td className="px-4 py-3 text-xs whitespace-nowrap">{formatDateIN(l.createdAt)}</td>
                     <td className="px-4 py-3 text-xs whitespace-nowrap">{formatDateIN(l.nextFollowUpDate)}</td>
                     <td className="px-4 py-3 text-right space-x-1 whitespace-nowrap">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openWhatsAppModal(l)}
-                        title="Send WhatsApp Message"
-                        className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10"
-                      >
-                        <Send className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setNoteModalLead(l)} title="Add note">
-                        <MessageSquare className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => handleOpenEdit(l)}>
-                        Edit
-                      </Button>
-                      <RevertLead lead={l} />
-                      {!l.convertedClient && l.status !== 'Lost' && (
+                      {isDeletedTab ? (
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => {
-                        if (window.confirm('Convert ' + l.personName + ' into a client and create a deal?')) convertMutation.mutate(l._id);
-                      }}
-                          disabled={convertMutation.isPending}
+                          onClick={() => restoreMutation.mutate(l._id)}
+                          disabled={restoreMutation.isPending}
                         >
-                          <ArrowRightCircle className="h-3.5 w-3.5 mr-1" /> Convert
+                          <RotateCcw className="h-3.5 w-3.5 mr-1" /> Restore
                         </Button>
-                      )}
-                      {hasPermission('leads', 'delete') && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setDeleteTarget(l)}
-                          title="Move lead to Trash"
-                          className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                      ) : (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openWhatsAppModal(l)}
+                            title="Send WhatsApp Message"
+                            className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10"
+                          >
+                            <Send className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => setNoteModalLead(l)} title="Add note">
+                            <MessageSquare className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => handleOpenEdit(l)}>
+                            Edit
+                          </Button>
+                          <RevertLead lead={l} />
+                          {!l.convertedClient && l.status !== 'Lost' && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                if (window.confirm('Convert ' + l.personName + ' into a client and create a deal?')) convertMutation.mutate(l._id);
+                              }}
+                              disabled={convertMutation.isPending}
+                            >
+                              <ArrowRightCircle className="h-3.5 w-3.5 mr-1" /> Convert
+                            </Button>
+                          )}
+                          {hasPermission('leads', 'delete') && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setDeleteTarget(l)}
+                              title="Move lead to Trash"
+                              className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </>
                       )}
                     </td>
                   </tr>
